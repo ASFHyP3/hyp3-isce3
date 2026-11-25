@@ -119,6 +119,8 @@ runconfig:
                 mitigation_algorithm: tone-rank
                 tone_rank:
                     fill_value: zero
+        output:
+            data_type: complex32
         qa:
             qa_reports:
                 backscatter_img:
