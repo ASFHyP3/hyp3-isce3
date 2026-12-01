@@ -138,7 +138,5 @@ def get_template(l0b_name: str, frame: int) -> tuple[Path, bool]:
     )
     # The L0B input stays in the template so the caller reads it the same way as a production one.
     groups['input_file_group']['input_file_path'] = [f'{l0b_name}.h5']
-    # TODO: Make this an option
-    groups['output']['data_type'] = 'complex32'
     template.write_text(yaml.safe_dump(runconfig, sort_keys=False))
     return template, False

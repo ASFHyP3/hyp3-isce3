@@ -41,7 +41,9 @@ from hyp3_isce3.process import download_yaml
 log = logging.getLogger(__name__)
 
 
-def get_config(template_yaml: Path, l0b_paths: list[str], ancillaries: dict, dem_path: str) -> Path:
+def get_config(
+    template_yaml: Path, l0b_paths: list[str], ancillaries: dict, dem_path: str, output_type: str | None
+) -> Path:
     """Create the focus runconfig from a production (or fallback) RSLC runconfig.
 
     The template supplies every processing setting, the frame geometry and output times, and the
@@ -53,6 +55,7 @@ def get_config(template_yaml: Path, l0b_paths: list[str], ancillaries: dict, dem
         l0b_paths: Local paths of the L0B files, in the template's order.
         ancillaries: Local path of each ancillary file, keyed by runconfig field.
         dem_path: Path of the DEM file.
+        output_type: Data type of the focused image.
 
     Returns:
         yaml_file: Path of the configuration file.
@@ -89,6 +92,9 @@ def get_config(template_yaml: Path, l0b_paths: list[str], ancillaries: dict, dem
 
     # isce3 raises if no CUDA device is found, so a job landing on a CPU node fails immediately.
     groups['worker'] = {'gpu_enabled': True, 'gpu_id': 0}
+
+    if output_type:
+        groups['output']['data_type'] = output_type
 
     yaml_file = Path('focus.yaml')
     yaml_file.write_text(yaml.safe_dump(runconfig, sort_keys=False))
@@ -183,7 +189,11 @@ def only_polarizations(polarizations: list[str] | None) -> Iterator[None]:
 
 
 def process_focus(
-    l0b_name: str, frame: int, polarizations: list[str] | None = None, subset: list[float] | None = None
+    l0b_name: str,
+    frame: int,
+    polarizations: list[str] | None = None,
+    subset: list[float] | None = None,
+    output_type: str | None = None,
 ) -> Path:
     """Focus one frame of an L0B into an RSLC.
 
@@ -196,6 +206,7 @@ def process_focus(
         polarizations: Only focus these polarizations (e.g. ['HH']); None focuses every channel.
         subset: Only focus this WGS84 bounding box [LON_MIN, LAT_MIN, LON_MAX, LAT_MAX], streaming
             just the pulses it needs; None focuses the whole frame from the downloaded L0B.
+        output_type: Data type of the focused image.
 
     Returns:
         zip_path: Absolute path of the zip holding the RSLC h5 file and its runconfig.
@@ -203,7 +214,7 @@ def process_focus(
     run_dir = Path(f'{l0b_name}_F{frame:03d}').resolve()
     run_dir.mkdir(exist_ok=True)
     with contextlib.chdir(run_dir):
-        zip_name = _run_focus(l0b_name, frame, polarizations, subset)
+        zip_name = _run_focus(l0b_name, frame, polarizations, subset, output_type)
     return run_dir / zip_name
 
 
@@ -217,6 +228,7 @@ def _run_focus(
         frame: Frame number to focus.
         polarizations: Only focus these polarizations (e.g. ['HH']); None focuses every channel.
         subset: Only focus this WGS84 bounding box; None focuses the whole frame.
+        output_type: Data type of the focused image.
 
     Returns:
         zip_name: File name of the zip holding the RSLC h5 file and its runconfig.
@@ -328,10 +340,16 @@ def main() -> None:
         help='Optional WGS84 bounding box to focus only (LON_MIN LAT_MIN LON_MAX LAT_MAX); streams just its pulses. '
         'On quad-pol L0Bs, also pass --polarizations with a single transmit (e.g. HH HV)',
     )
+    parser.add_argument(
+        '--output-type',
+        choices=['float32', 'float64', 'complex32', 'complex64'],
+        help='The datatype of the output product.',
+        default=None,
+    )
     args = parser.parse_args()
     args.subset = parse_subset(args.subset)
 
-    product_file = process_focus(args.granule, args.frame, args.polarizations, args.subset)
+    product_file = process_focus(args.granule, args.frame, args.polarizations, args.subset, args.output_type)
 
     if args.bucket:
         upload_file_to_s3(product_file, args.bucket, args.bucket_prefix)
