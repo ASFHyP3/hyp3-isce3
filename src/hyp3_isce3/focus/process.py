@@ -219,7 +219,11 @@ def process_focus(
 
 
 def _run_focus(
-    l0b_name: str, frame: int, polarizations: list[str] | None = None, subset: list[float] | None = None
+    l0b_name: str,
+    frame: int,
+    polarizations: list[str] | None = None,
+    subset: list[float] | None = None,
+    output_type: str | None = None,
 ) -> str:
     """Stage the inputs, run the isce3 focus, and zip the RSLC, all in the current directory.
 
@@ -273,7 +277,7 @@ def _run_focus(
     # mosaic_tiles reads only the bounding box when one is given (the path argument is not used then).
     dem_path = mosaic_tiles('NISAR_DEM', l0b_paths[0], list(footprint.bounds), 'dem.tif')
 
-    yaml_path = get_config(template_yaml, l0b_paths, ancillaries, dem_path)
+    yaml_path = get_config(template_yaml, l0b_paths, ancillaries, dem_path, output_type)
     template_yaml.unlink()  # consumed by the input lookups and the config build
 
     reads: contextlib.AbstractContextManager[None] = contextlib.nullcontext()
