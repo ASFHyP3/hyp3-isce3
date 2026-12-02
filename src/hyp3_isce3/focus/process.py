@@ -42,7 +42,11 @@ log = logging.getLogger(__name__)
 
 
 def get_config(
-    template_yaml: Path, l0b_paths: list[str], ancillaries: dict, dem_path: str, output_type: str | None
+    template_yaml: Path,
+    l0b_paths: list[str],
+    ancillaries: dict,
+    dem_path: str,
+    output_type: str | None = None,
 ) -> Path:
     """Create the focus runconfig from a production (or fallback) RSLC runconfig.
 
