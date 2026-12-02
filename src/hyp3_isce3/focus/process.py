@@ -98,7 +98,7 @@ def get_config(
     groups['worker'] = {'gpu_enabled': True, 'gpu_id': 0}
 
     if output_type:
-        groups['output']['data_type'] = output_type
+        groups['output'] = {'data_type': output_type}
 
     yaml_file = Path('focus.yaml')
     yaml_file.write_text(yaml.safe_dump(runconfig, sort_keys=False))
