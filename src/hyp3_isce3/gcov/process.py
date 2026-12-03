@@ -257,7 +257,7 @@ def process_gcov(
     _, orbit, timing_corrections = gcov_workflow.run(gcov_runconfig.cfg)
 
     with GcovWriter(runconfig=gcov_runconfig, orbit=orbit, timing_corrections_dict=timing_corrections) as gcov_obj:
-        gcov_obj.populate_metadata()
+        gcov_obj.populate_identification_common()
 
     output = Path('output/gcov.h5')
     if not output.exists():
@@ -343,4 +343,4 @@ def main() -> None:
     product_file = process_gcov(scene, args.frequency, args.polarizations, args.subset, s3_uri=s3_uri)
 
     if args.bucket:
-        upload_file_to_s3(product_file, args.bucket, args.bucket_prefix)
+        upload_file_to_s3(Path(product_file), args.bucket, args.bucket_prefix)
