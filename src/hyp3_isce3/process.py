@@ -3,12 +3,9 @@
 import argparse
 import contextlib
 import logging
-import multiprocessing
-import re
 import shutil
 import zipfile
-from collections.abc import Iterator
-from concurrent.futures import FIRST_EXCEPTION, Executor, ProcessPoolExecutor, wait
+from concurrent.futures import ProcessPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -132,11 +129,10 @@ def get_config(
     runconfig = yaml.safe_load(Path(template_yaml).read_text())
     groups = runconfig['runconfig']['groups']
 
-    # Production runconfigs (isce3 0.25.16) write the unwrap mask_type as one value; newer isce3
-    # schemas take a list. Wrap it only when the installed schema asks for a list.
+    # Production runconfigs (isce3 0.25.16) write the unwrap mask_type as one value; the pinned
+    # isce3's schema takes a list, so wrap a single value.
     mask = groups.get('processing', {}).get('phase_unwrap', {}).get('preprocess_wrapped_phase', {}).get('mask', {})
-    schema = (Path(insar.__file__).parent / 'schemas' / 'insar.yaml').read_text()
-    if isinstance(mask.get('mask_type'), str) and re.search(r'^\s+mask_type: list\(', schema, re.MULTILINE):
+    if isinstance(mask.get('mask_type'), str):
         mask['mask_type'] = [mask['mask_type']]
 
     # Rebuild the input and ancillary groups from our files so none of production's job-local
@@ -480,18 +476,6 @@ def _init_staging_worker() -> None:
     earthaccess.login()
 
 
-@contextlib.contextmanager
-def _stop_pool_on_error(pool: Executor) -> Iterator[None]:
-    """Stop a staging pool's workers when the block fails, so the error is not held back by their downloads."""
-    try:
-        yield
-    except BaseException:
-        pool.shutdown(wait=False, cancel_futures=True)
-        for worker in multiprocessing.active_children():
-            worker.terminate()
-        raise
-
-
 def _run_pair(reference_scene: str, secondary_scene: str, subset: list[float] | None, fast: bool = False) -> str:
     """Stage the inputs, run isce3, and zip the GUNW, all in the current directory.
 
@@ -508,7 +492,7 @@ def _run_pair(reference_scene: str, secondary_scene: str, subset: list[float] | 
     scenes = (reference_scene, secondary_scene)
     # The reference and secondary streams run side by side in worker processes. Threads would not
     # help: h5py holds one lock per process, so two scenes would still be read one at a time.
-    with ProcessPoolExecutor(max_workers=8, initializer=_init_staging_worker) as pool, _stop_pool_on_error(pool):
+    with ProcessPoolExecutor(max_workers=8, initializer=_init_staging_worker) as pool:
         # These depend only on the scene names, so they download while the rest is staged.
         tropo_jobs = [pool.submit(get_tropo, scene, subset) for scene in scenes]
         orbit_jobs = [pool.submit(get_orbit, scene) for scene in scenes]
@@ -558,10 +542,7 @@ def _run_pair(reference_scene: str, secondary_scene: str, subset: list[float] | 
                 for scene, skeleton in zip(scenes, (reference_path, secondary_path))
             ]
 
-        # Wait for the staging jobs together and stop at the first one that fails.
-        staging_jobs = [*crop_jobs, *tropo_jobs, *orbit_jobs, tec_job, watermask_job]
-        for job in wait(staging_jobs, return_when=FIRST_EXCEPTION).done:
-            job.result()
+        # Collect the staging jobs; a failed job raises here.
         if subset:
             reference_path, secondary_path = (job.result() for job in crop_jobs)
         reference_tropo, secondary_tropo = (job.result() for job in tropo_jobs)
