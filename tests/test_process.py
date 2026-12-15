@@ -331,17 +331,12 @@ def test_check_polarizations(tmp_path):
             process.check_polarizations(dual, single, everything)
 
 
-def test_get_config_wraps_mask_type_for_list_schema(monkeypatch, tmp_path):
+def test_get_config_wraps_single_mask_type(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     template = yaml.safe_load(_write_template(tmp_path / 'template.yaml').read_text())
     mask = {'mask': {'mask_type': 'subswath_mask'}}
     template['runconfig']['groups']['processing']['phase_unwrap'] = {'preprocess_wrapped_phase': mask}
     (tmp_path / 'template.yaml').write_text(yaml.safe_dump(template))
-    # a stand-in isce3 install whose schema asks for a list
-    schemas = tmp_path / 'workflows' / 'schemas'
-    schemas.mkdir(parents=True)
-    (schemas / 'insar.yaml').write_text("mask:\n    mask_type: list(enum('coherence'), required=False)\n")
-    monkeypatch.setattr(process.insar, '__file__', str(tmp_path / 'workflows' / 'insar.py'))
 
     yaml_file = get_config(REFERENCE, SECONDARY, 'a', 'b', 'c', 'd', 'dem', 'tec', 'wm', tmp_path / 'template.yaml')
 
