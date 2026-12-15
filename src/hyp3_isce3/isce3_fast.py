@@ -139,7 +139,8 @@ def polyfit_offsets(
         # residuals
         e_l, e_p = y_l - design @ x_l, y_p - design @ x_p
         # changed: isce3 has np.einsum("ij,jk,ik->i", A, Qx_hat, A), the same sum done here as one matrix product
-        qyhat_diag = ((design @ qx_hat) * design).sum(axis=1)
+        # followed by a row-wise dot product
+        qyhat_diag = np.einsum('ij,ij->i', design @ qx_hat, design)
         s = np.sqrt(np.clip(qy_diag - qyhat_diag, eps, None))
 
         # w-test
