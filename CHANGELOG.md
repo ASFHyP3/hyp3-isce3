@@ -9,6 +9,7 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [0.6.0]
 
 ### Added
+- `--runconfig-overrides KEY=VALUE ...` changes settings of the production runconfig a run is built from. Only listed settings are accepted, starting with `processing.rubbersheet.polyfitting.enabled`, which switches between rubbersheeting with the dense offsets (`false`) and the polynomial fit (`true`). Without it a run follows the production runconfig as before.
 - A weekly `Update isce3` GitHub workflow opens a pull request when conda-forge has a newer isce3 release built for every supported platform and Python version.
 - Before cropping or processing, both RSLCs are checked for the polarizations the runconfig processes, including any the ionosphere correction lists for itself. A pair may now differ in polarization mode (e.g. a dual-pol production RSLC with an HH-only refocus) as long as both hold every processed polarization.
 

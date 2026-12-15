@@ -40,6 +40,13 @@ asf.constants.INTERNAL.CMR_TIMEOUT = 90
 
 log = logging.getLogger(__name__)
 
+# Runconfig settings a user may override with --runconfig-overrides: key path under runconfig.groups ->
+# allowed values. Keep this to settings that do not change the run time.
+RUNCONFIG_OVERRIDES: dict[str, list] = {
+    # False runs rubbersheet from the interpolated dense offsets; True fits a polynomial to them
+    'processing.rubbersheet.polyfitting.enabled': [True, False],
+}
+
 
 def decode_rslc_name(name: str) -> dict:
     """Decode a NISAR RSLC granule name (or file path) into its relevant fields.
@@ -437,7 +444,57 @@ def check_polarizations(
             )
 
 
-def process_isce3(reference_scene: str, secondary_scene: str, subset: list[float] | None = None) -> Path:
+def parse_runconfig_overrides(items: list[list[str]] | None) -> dict[str, object]:
+    """Check --runconfig-overrides against the allowed settings and return them as key -> value.
+
+    Args:
+        items: The argparse value of --runconfig-overrides (type nullable_subset_list, nargs '*'):
+            strings formatted like key.path=value, the value written as yaml.
+
+    Returns:
+        overrides: Runconfig key path under runconfig.groups -> the value to set.
+
+    Raises:
+        ValueError: When a key is not in RUNCONFIG_OVERRIDES or its value is not one it allows.
+    """
+    overrides = {}
+    for item in [item for sublist in items or [] for item in sublist]:
+        key, _, text = item.partition('=')
+        value = yaml.safe_load(text)
+        if key not in RUNCONFIG_OVERRIDES:
+            raise ValueError(f'{key} cannot be overridden; the settings that can are {sorted(RUNCONFIG_OVERRIDES)}')
+        # compare the type too, so 1 does not pass for True
+        if not any(type(value) is type(allowed) and value == allowed for allowed in RUNCONFIG_OVERRIDES[key]):
+            raise ValueError(f'{key} cannot be set to {text!r}; allowed values are {RUNCONFIG_OVERRIDES[key]}')
+        overrides[key] = value
+    return overrides
+
+
+def apply_runconfig_overrides(template_yaml: Path, overrides: dict[str, object]) -> None:
+    """Set the overrides in the production runconfig, in place, before any step reads it.
+
+    Args:
+        template_yaml: Path of the downloaded production runconfig (from :func:`download_yaml`).
+        overrides: Runconfig key path under runconfig.groups -> value, from :func:`parse_runconfig_overrides`.
+    """
+    runconfig = yaml.safe_load(template_yaml.read_text())
+    for key, value in overrides.items():
+        *parents, leaf = key.split('.')
+        # walk down to the group holding the setting, creating groups the production runconfig leaves out
+        group = runconfig['runconfig']['groups']
+        for name in parents:
+            group = group.setdefault(name, {})
+        group[leaf] = value
+        log.info(f'Runconfig override: {key} = {value}')
+    template_yaml.write_text(yaml.safe_dump(runconfig))
+
+
+def process_isce3(
+    reference_scene: str,
+    secondary_scene: str,
+    subset: list[float] | None = None,
+    runconfig_overrides: dict[str, object] | None = None,
+) -> Path:
     """Run the isce3 InSAR workflow to produce a GUNW for a pair of RSLCs.
 
     Everything is staged and processed in a folder named for the product, so several runs
@@ -447,6 +504,7 @@ def process_isce3(reference_scene: str, secondary_scene: str, subset: list[float
         reference_scene: Name of one input scene (ordered internally against the other).
         secondary_scene: Name of the other input scene.
         subset: Optional WGS84 bounding box [lon_min, lat_min, lon_max, lat_max] to subset the output GUNW.
+        runconfig_overrides: Runconfig settings to change, from :func:`parse_runconfig_overrides`.
 
     Returns:
         zip_path: Absolute path of the zip holding the GUNW h5 file and its runconfig.
@@ -458,7 +516,7 @@ def process_isce3(reference_scene: str, secondary_scene: str, subset: list[float
     run_dir = Path(product_id).resolve()
     run_dir.mkdir(exist_ok=True)
     with contextlib.chdir(run_dir):
-        zip_name = _run_pair(reference_scene, secondary_scene, subset)
+        zip_name = _run_pair(reference_scene, secondary_scene, subset, runconfig_overrides)
     return run_dir / zip_name
 
 
@@ -470,13 +528,19 @@ def _init_staging_worker() -> None:
     earthaccess.login()
 
 
-def _run_pair(reference_scene: str, secondary_scene: str, subset: list[float] | None) -> str:
+def _run_pair(
+    reference_scene: str,
+    secondary_scene: str,
+    subset: list[float] | None,
+    runconfig_overrides: dict[str, object] | None = None,
+) -> str:
     """Stage the inputs, run isce3, and zip the GUNW, all in the current directory.
 
     Args:
         reference_scene: Name of the reference (earlier) scene.
         secondary_scene: Name of the secondary (later) scene.
         subset: Optional WGS84 bounding box [lon_min, lat_min, lon_max, lat_max] to subset the output GUNW.
+        runconfig_overrides: Runconfig settings to change, from :func:`parse_runconfig_overrides`.
 
     Returns:
         zip_name: File name of the zip holding the GUNW h5 file and its runconfig.
@@ -509,6 +573,8 @@ def _run_pair(reference_scene: str, secondary_scene: str, subset: list[float] | 
         epsg_code = get_epsg_code(reference_path)
         dem_path = mosaic_tiles('NISAR_DEM', reference_path, subset, 'dem.tif')
         template_yaml = template_job.result()
+        if runconfig_overrides:
+            apply_runconfig_overrides(template_yaml, runconfig_overrides)
         # Stop here, before the crops, if either RSLC lacks a polarization the runconfig processes.
         listed, polarizations = get_processed_polarizations(template_yaml)
         check_polarizations(
@@ -622,6 +688,13 @@ def main() -> None:
         nargs='*',
         help='Optional WGS84 bounding box to subset the output GUNW (LON_MIN LAT_MIN LON_MAX LAT_MAX)',
     )
+    parser.add_argument(
+        '--runconfig-overrides',
+        # HyP3 passes a list as one space-separated string, and an unset one as None, like --subset
+        type=nullable_subset_list,
+        nargs='*',
+        help=f'isce3 runconfig settings to change, as KEY=VALUE. Allowed keys: {sorted(RUNCONFIG_OVERRIDES)}',
+    )
 
     args = parser.parse_args()
 
@@ -632,10 +705,15 @@ def main() -> None:
         parser.error('Must provide exactly two granules')
 
     args.subset = parse_subset(args.subset)
+    try:
+        # checked here so a bad override stops the run before anything is downloaded
+        runconfig_overrides = parse_runconfig_overrides(args.runconfig_overrides)
+    except ValueError as error:
+        parser.error(str(error))
 
     # process_isce3 orders the pair itself (earlier acquisition becomes the reference).
     granule_1, granule_2 = args.granules
-    product_file = process_isce3(granule_1, granule_2, subset=args.subset)
+    product_file = process_isce3(granule_1, granule_2, subset=args.subset, runconfig_overrides=runconfig_overrides)
 
     if args.bucket:
         upload_file_to_s3(product_file, args.bucket, args.bucket_prefix)

@@ -342,3 +342,22 @@ def test_get_config_wraps_single_mask_type(monkeypatch, tmp_path):
 
     written = yaml.safe_load(yaml_file.read_text())['runconfig']['groups']['processing']['phase_unwrap']
     assert written['preprocess_wrapped_phase']['mask']['mask_type'] == ['subswath_mask']
+
+
+def test_parse_runconfig_overrides():
+    key = 'processing.rubbersheet.polyfitting.enabled'
+    # HyP3 hands a list over as one space-separated string, and an unset one as None
+    assert process.parse_runconfig_overrides([[f'{key}=false']]) == {key: False}
+    assert process.parse_runconfig_overrides([[]]) == {}
+    assert process.parse_runconfig_overrides(None) == {}
+    with pytest.raises(ValueError, match='cannot be overridden'):
+        process.parse_runconfig_overrides([['processing.geocode.x_posting=1']])
+    with pytest.raises(ValueError, match='cannot be set'):
+        process.parse_runconfig_overrides([[f'{key}=1']])
+
+
+def test_apply_runconfig_overrides(tmp_path):
+    template = _write_template(tmp_path / 'template.yaml')
+    process.apply_runconfig_overrides(template, {'processing.rubbersheet.polyfitting.enabled': False})
+    processing = yaml.safe_load(template.read_text())['runconfig']['groups']['processing']
+    assert processing['rubbersheet']['polyfitting']['enabled'] is False
