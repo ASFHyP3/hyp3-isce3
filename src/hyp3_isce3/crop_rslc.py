@@ -306,7 +306,7 @@ def geocode_subset_box(
     Args:
         subset: AOI bounding box [lon_min, lat_min, lon_max, lat_max] in WGS84 degrees.
         epsg_code: Output UTM EPSG code; must match the template's geocode projection.
-        template_yaml: Path of the downloaded JPL runconfig (from ``process.download_yaml``).
+        template_yaml: Path of the downloaded JPL runconfig (from ``process.get_template_yaml``).
 
     Returns:
         subset_utm: (xmin, ymin, xmax, ymax) box in UTM meters, snapped to the geocode grid.
