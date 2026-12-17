@@ -8,6 +8,10 @@
 # The ionosphere correction is off: the side-band method needs a frequency B in frequency A's polarization,
 # which no 5 MHz mode has, and a sub-band split of a 5 MHz band is not validated.
 # All other settings, including the dense offsets window and search sizes, are the 40+5 MHz ones.
+# Used for these L0B radar modes (the number after the direction in an L0B name), from every L0B in CMR on 2026-12-17.
+# A frame made from several radar modes can have another bandwidth.
+#   5+5 MHz, HH and VV in separate bands: 154, 231, 233, 251
+# Radar modes 153, 161, 214 and 232 have no frequency A (5 MHz on frequency B only), so they cannot make a GUNW.
 runconfig:
     name: NISAR_INSAR_RUNCONFIG
     groups:

@@ -187,11 +187,13 @@ def get_gunw_template(frame: str, bandwidth_mhz: int) -> dict:
 
 
 def fit_template_to_rslcs(runconfig: dict, reference: dict[str, list[str]], secondary: dict[str, list[str]]) -> None:
-    """Set the template to process every frequency A polarization both RSLCs hold.
+    """Set the template to what both RSLCs hold: their frequency A polarizations, and frequency B or not.
 
     A template comes from another pair (or the fallback), so its frequency A polarizations are that
     pair's, e.g. HH for a pair that holds only VV. An interferogram needs the same polarization in
     both scenes, so the polarizations the two RSLCs share replace the template's list.
+
+    The ionosphere correction is turned off when its method needs a frequency B that either RSLC lacks.
 
     Args:
         runconfig: The GUNW runconfig template, edited in place.
@@ -213,6 +215,14 @@ def fit_template_to_rslcs(runconfig: dict, reference: dict[str, list[str]], seco
     log.info(f'Processing frequency A {common}, the polarizations both RSLCs hold.')
     input_subset = processing.setdefault('input_subset', {})
     input_subset['list_of_frequencies'] = {**(input_subset.get('list_of_frequencies') or {}), 'A': common}
+
+    # These two methods compare frequency A with frequency B; isce3 stops if either RSLC has no frequency B.
+    ionosphere = processing.get('ionosphere_phase_correction') or {}
+    needs_frequency_b = ionosphere.get('spectral_diversity') in ('main_side_band', 'main_diff_ms_band')
+    has_frequency_b = reference.get('frequencyB') and secondary.get('frequencyB')
+    if ionosphere.get('enabled', True) and needs_frequency_b and not has_frequency_b:
+        log.warning('An RSLC has no frequency B, so the GUNW will have no ionosphere correction.')
+        ionosphere['enabled'] = False
 
 
 def get_processed_polarizations(runconfig: dict) -> tuple[dict[str, list[str]], list[str] | None]:

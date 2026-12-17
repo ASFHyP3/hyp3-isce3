@@ -2,6 +2,11 @@
 # Copied from the production runconfig of NISAR_L2_PR_GUNW_004_118_D_070_006_4000_SH_20251106T092752_20251106T092827_20251130T092753_20251130T092828_P05023_F_F_J_001
 # with the geocode and radar_grid_cubes output_epsg and corners blanked (they are frame-specific).
 #s3://nisar-static-repo/LSAR_PARAMETER_SET/05020/INSAR/NISAR_ParameterSet_INSAR_20000101_solid_earth_cpu_40_05_v0.1.yaml was used to generate this runconfig.
+# Used for these L0B radar modes (the number after the direction in an L0B name), from every L0B in CMR on 2026-12-17.
+# A frame made from several radar modes can have another bandwidth.
+#   40+5 MHz, HH HV: 156, 165, 216, 217, 236, 238, 248
+#   40+5 MHz, HH: 151, 223, 247
+#   40 MHz with no frequency B, so run with the ionosphere correction off: 249 (HH HV), 250 (VV VH)
 runconfig:
     name: NISAR_INSAR_RUNCONFIG
     groups:

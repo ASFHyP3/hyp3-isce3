@@ -1,7 +1,7 @@
 """Issue 46: the runconfig template a pair gets, per radar mode.
 
 The modes are the RSLC mode and polarization name fields found in one 12-day cycle of
-NISAR_L1_RSLC_PROVISIONAL_V1 (8 to 20 August 2026).
+NISAR_L1_RSLC_PROVISIONAL_V1 (8 to 20 August 2026), plus 4000 and 2000, which are rare.
 """
 
 import pytest
@@ -15,10 +15,12 @@ from hyp3_isce3.gunw.runconfig import get_processed_polarizations
 MODES = [
     '4005_DHDH',
     '4005_SHSH',
+    '4000_DHNA',
     '2005_DHDH',
     '2005_SHSH',
     '2005_QPDH',
     '2005_DVDV',
+    '2000_DVNA',
     '7700_SHNA',
     '0505_SVSH',
     '0505_SHSV',
@@ -112,6 +114,21 @@ def test_template_5mhz(monkeypatch):
     assert processing['dense_offsets']['skip_range'] == 10
     assert processing['ionosphere_phase_correction']['enabled'] is False
     assert get_processed_polarizations(template) == ({'A': ['VV']}, ['VV'])
+
+
+@pytest.mark.parametrize('modes', [('4005_DHDH', '4000_DHNA'), ('4000_DHNA', '4005_DHDH')])
+def test_template_ionosphere_off_when_one_rslc_lacks_frequency_b(monkeypatch, modes):
+    monkeypatch.setattr(runconfig, 'search_nisar', _no_gunw)
+    template = runconfig.get_gunw_template('034_A_038', 40)
+    runconfig.fit_template_to_rslcs(template, *(_held_polarizations(mode) for mode in modes))
+    assert template['runconfig']['groups']['processing']['ionosphere_phase_correction']['enabled'] is False
+
+
+@pytest.mark.parametrize('mode', ['4005_DHDH', '2005_DHDH', '7700_SHNA'])
+def test_template_keeps_ionosphere(monkeypatch, mode):
+    # 77 MHz has no frequency B either, but its method splits frequency A instead.
+    processing = _fitted_template(monkeypatch, mode)['runconfig']['groups']['processing']
+    assert processing['ionosphere_phase_correction']['enabled'] is True
 
 
 def test_fit_template_processes_common_polarizations():
