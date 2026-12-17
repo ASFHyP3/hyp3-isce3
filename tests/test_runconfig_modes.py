@@ -7,7 +7,8 @@ NISAR_L1_RSLC_PROVISIONAL_V1 (8 to 20 August 2026).
 import pytest
 import yaml
 
-from hyp3_isce3 import process
+from hyp3_isce3.gunw import runconfig
+from hyp3_isce3.gunw.runconfig import get_processed_polarizations
 
 
 # RSLC name fields <bandwidth A><bandwidth B>_<polarization A><polarization B>, 00 / NA = band absent.
@@ -53,38 +54,38 @@ def _no_gunw(*args, **kwargs):
     raise ValueError('no granules')
 
 
-def _template_processing(monkeypatch, tmp_path, mode: str) -> dict:
-    """Return the processing group of the fitted template for a mode on a frame with no production GUNW."""
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(process, 'search_nisar', _no_gunw)
-    template = process.get_template_yaml('034_A_038', int(mode[:2]))
+def _fitted_template(monkeypatch, mode: str) -> dict:
+    """Return the fitted template for a mode on a frame with no production GUNW."""
+    monkeypatch.setattr(runconfig, 'search_nisar', _no_gunw)
+    template = runconfig.get_gunw_template('034_A_038', int(mode[:2]))
     held = _held_polarizations(mode)
-    process.fit_template_to_rslcs(template, held, held)
-    return yaml.safe_load(template.read_text())['runconfig']['groups']['processing']
+    runconfig.fit_template_to_rslcs(template, held, held)
+    return template
 
 
 @pytest.mark.parametrize('mode', MODES)
-def test_template_polarizations(monkeypatch, tmp_path, mode):
+def test_template_polarizations(monkeypatch, mode):
     # Each frequency and polarization the runconfig lists must be in the RSLCs, or isce3 stops at its
     # runconfig check (nisar.workflows.runconfig.RunConfig.prep_frequency_and_polarizations).
-    processing = _template_processing(monkeypatch, tmp_path, mode)
+    template = _fitted_template(monkeypatch, mode)
+    processing = template['runconfig']['groups']['processing']
     held = _held_polarizations(mode)
     assert processing['input_subset']['list_of_frequencies'] == {'A': sorted(held['frequencyA'])}
     # The pre-crop check agrees.
-    listed = process.get_processed_polarizations(tmp_path / 'temp.yaml')[0]
-    process.check_polarizations(held, held, listed)
+    listed = get_processed_polarizations(template)[0]
+    runconfig.check_polarizations(held, held, listed)
 
 
 @pytest.mark.parametrize('mode', NO_FREQUENCY_A_MODES)
-def test_template_needs_frequency_a(monkeypatch, tmp_path, mode):
+def test_template_needs_frequency_a(monkeypatch, mode):
     with pytest.raises(ValueError, match='share no frequency A polarization'):
-        _template_processing(monkeypatch, tmp_path, mode)
+        _fitted_template(monkeypatch, mode)
 
 
 @pytest.mark.parametrize('mode', MODES)
-def test_template_ionosphere_band(monkeypatch, tmp_path, mode):
+def test_template_ionosphere_band(monkeypatch, mode):
     # A side-band ionosphere method needs frequency B to hold a co-polarization processed on frequency A.
-    processing = _template_processing(monkeypatch, tmp_path, mode)
+    processing = _fitted_template(monkeypatch, mode)['runconfig']['groups']['processing']
     ionosphere = processing['ionosphere_phase_correction']
     if ionosphere['enabled'] and ionosphere['spectral_diversity'] in SIDE_BAND_METHODS:
         co_pols = {'HH', 'VV'} & set(processing['input_subset']['list_of_frequencies']['A'])
@@ -92,35 +93,33 @@ def test_template_ionosphere_band(monkeypatch, tmp_path, mode):
 
 
 @pytest.mark.parametrize('mode', [mode for mode in MODES if mode[:2] in PRODUCTION_LOOKS])
-def test_template_looks(monkeypatch, tmp_path, mode):
+def test_template_looks(monkeypatch, mode):
     # The multilook looks must be the ones production uses for this frequency A bandwidth.
-    processing = _template_processing(monkeypatch, tmp_path, mode)
+    processing = _fitted_template(monkeypatch, mode)['runconfig']['groups']['processing']
     crossmul, unwrap = processing['crossmul'], processing['phase_unwrap']
     looks = (crossmul['range_looks'], crossmul['azimuth_looks'], unwrap['range_looks'], unwrap['azimuth_looks'])
     assert looks == PRODUCTION_LOOKS[mode[:2]]
 
 
-def test_template_5mhz(monkeypatch, tmp_path):
+def test_template_5mhz(monkeypatch):
     # The issue 46 pair (VV on a 5 MHz frequency A, HH on frequency B): VV is processed with the looks
     # scaled to 5 MHz, the ionosphere correction is off, and the crop keeps VV only.
-    processing = _template_processing(monkeypatch, tmp_path, '0505_SVSH')
+    template = _fitted_template(monkeypatch, '0505_SVSH')
+    processing = template['runconfig']['groups']['processing']
     assert processing['input_subset']['list_of_frequencies'] == {'A': ['VV']}
     assert processing['crossmul'] == {'range_looks': 1, 'azimuth_looks': 6}
     assert (processing['phase_unwrap']['range_looks'], processing['phase_unwrap']['azimuth_looks']) == (2, 16)
     assert processing['dense_offsets']['skip_range'] == 10
     assert processing['ionosphere_phase_correction']['enabled'] is False
-    assert process.get_processed_polarizations(tmp_path / 'temp.yaml') == ({'A': ['VV']}, ['VV'])
+    assert get_processed_polarizations(template) == ({'A': ['VV']}, ['VV'])
 
 
-def test_fit_template_processes_common_polarizations(tmp_path):
+def test_fit_template_processes_common_polarizations():
     def fitted(reference: list[str], secondary: list[str]) -> list[str]:
-        template = tmp_path / 'template.yaml'
         listed = {'input_subset': {'list_of_frequencies': {'A': ['HH']}}}
-        template.write_text(yaml.safe_dump({'runconfig': {'groups': {'processing': listed}}}))
-        process.fit_template_to_rslcs(template, {'frequencyA': reference}, {'frequencyA': secondary})
-        return yaml.safe_load(template.read_text())['runconfig']['groups']['processing']['input_subset'][
-            'list_of_frequencies'
-        ]['A']
+        template = {'runconfig': {'groups': {'processing': listed}}}
+        runconfig.fit_template_to_rslcs(template, {'frequencyA': reference}, {'frequencyA': secondary})
+        return template['runconfig']['groups']['processing']['input_subset']['list_of_frequencies']['A']
 
     # Every polarization both hold is processed, co-pol or cross-pol, whatever the template listed.
     assert fitted(['HH', 'HV'], ['HH', 'HV']) == ['HH', 'HV']
@@ -132,6 +131,8 @@ def test_fit_template_processes_common_polarizations(tmp_path):
     with pytest.raises(ValueError, match='share no frequency A polarization'):
         fitted(['HH'], ['VV'])
 
+
+TIMES = '20260601T000000_20260601T000030_20260613T000000_20260613T000030'
 
 # Mode pairs seen together on one frame's production GUNWs (e.g. 002_A_163 and 002_A_035), in both listing orders.
 FRAME_GUNW_MODES = [('2000_SH', '4000_SH'), ('4000_SH', '2000_SH'), ('4000_SH', '7700_SH'), ('7700_SH', '4000_SH')]
@@ -146,7 +147,7 @@ def test_production_runconfig_looks_match_bandwidth(monkeypatch, tmp_path, gunw_
         """A stand-in CMR result and asf_search result for one production GUNW of a mode."""
 
         def __init__(self, mode: str) -> None:
-            self.name = f'NISAR_L2_PR_GUNW_023_002_A_163_029_{mode}_GUNW'
+            self.name = f'NISAR_L2_PR_GUNW_023_002_A_163_029_{mode}_{TIMES}_P05023_N_F_J_001'
 
         def data_links(self) -> list[str]:
             return [f'https://example.com/{self.name}/{self.name}.h5']
@@ -163,14 +164,16 @@ def test_production_runconfig_looks_match_bandwidth(monkeypatch, tmp_path, gunw_
         }
         (tmp_path / filename).write_text(yaml.safe_dump({'runconfig': {'groups': {'processing': processing}}}))
 
-    monkeypatch.setattr(process, 'search_nisar', lambda *args, **kwargs: [Gunw(mode) for mode in gunw_modes])
+    monkeypatch.setattr(runconfig, 'search_nisar', lambda *args, **kwargs: [Gunw(mode) for mode in gunw_modes])
     monkeypatch.setattr(
-        process.asf, 'granule_search', lambda name: Gunw(name.split('_')[9] + '_' + name.split('_')[10])
+        runconfig.asf, 'granule_search', lambda name: Gunw(name.split('_')[9] + '_' + name.split('_')[10])
     )
-    monkeypatch.setattr(process.asf, 'download_url', download_runconfig)
+    monkeypatch.setattr(runconfig.asf, 'download_url', download_runconfig)
 
-    template = process.get_template_yaml('002_A_163', int(bandwidth))
-    processing = yaml.safe_load(template.read_text())['runconfig']['groups']['processing']
+    template = runconfig.get_gunw_template('002_A_163', int(bandwidth))
+    processing = template['runconfig']['groups']['processing']
     crossmul, unwrap = processing['crossmul'], processing['phase_unwrap']
     looks = (crossmul['range_looks'], crossmul['azimuth_looks'], unwrap['range_looks'], unwrap['azimuth_looks'])
     assert looks == PRODUCTION_LOOKS[bandwidth]
+    # The downloaded file is cleaned up once read.
+    assert not (tmp_path / 'temp.yaml').exists()
