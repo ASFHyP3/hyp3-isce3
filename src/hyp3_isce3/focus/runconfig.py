@@ -68,7 +68,7 @@ def get_template(l0b_name: str, frame: int) -> tuple[dict, bool]:
         return runconfig, True
 
     log.warning(f'No production RSLC found from {l0b_name} on frame {frame}; focusing the whole L0B.')
-    fallback = Path(hyp3_isce3.__file__).parent / 'schemas' / 'rslc_fallback.yaml'
+    fallback = Path(hyp3_isce3.__file__).parent / 'schemas' / 'focus_fallback.yaml'
     runconfig = yaml.safe_load(fallback.read_text())
 
     l0b = decode_name(l0b_name, 'L0B')

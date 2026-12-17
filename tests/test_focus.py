@@ -13,7 +13,7 @@ from hyp3_isce3.focus.runconfig import get_config
 
 
 L0B = 'NISAR_L0_PR_RRSD_032_128_D_161S_20261009T021028_20261009T021116_P05023_F_J_001'
-FALLBACK = Path(hyp3_isce3.__file__).parent / 'schemas' / 'rslc_fallback.yaml'
+FALLBACK = Path(hyp3_isce3.__file__).parent / 'schemas' / 'focus_fallback.yaml'
 ANCILLARIES = {
     'orbit': 'ORB.xml',
     'pointing': 'RP.xml',
