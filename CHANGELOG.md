@@ -9,18 +9,18 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [0.6.0]
 
 ### Added
-- Before cropping or processing, both RSLCs are checked for the polarizations the runconfig processes, including any the ionosphere correction lists for itself. A pair may now differ in polarization mode (e.g. a dual-pol production RSLC with an HH-only refocus) as long as both hold every processed polarization.
 - A weekly `Update isce3` GitHub workflow opens a pull request when conda-forge has a newer isce3 release built for every supported platform and Python version.
+- Before cropping or processing, both RSLCs are checked for the polarizations the runconfig processes, including any the ionosphere correction lists for itself. A pair may now differ in polarization mode (e.g. a dual-pol production RSLC with an HH-only refocus) as long as both hold every processed polarization.
 
 ### Changed
 - `schemas/gunw_fallback.yaml` is now `schemas/gunw_fallback_40.yaml`, joined by `gunw_fallback_20.yaml` (20+5 MHz solid earth parameter set) and `gunw_fallback_77.yaml` (77 MHz ice sheets parameter set), each a production runconfig with its frame-specific output grid blanked. The one matching the pair's frequency A bandwidth is used when the frame has no production GUNW of that bandwidth.
 - New `schemas/gunw_fallback_05.yaml` for pairs with a 5 MHz frequency A. Production makes no InSAR product from these, so there is no production parameter set: it is the 40 MHz runconfig with the range looks (1 for crossmul, 2 for unwrapping) and the dense offsets `skip_range` (10) scaled to the 5 MHz sample spacing, and with the ionosphere correction off, since no 5 MHz mode has a frequency B in frequency A's polarization for the side-band method.
 - A GUNW from a 5 MHz frequency A is named with mode `0500` (as `4000` for 40 MHz). isce3 has no mode code for 5 MHz and wrote `nan` there.
 - isce3 is installed from conda-forge (pinned to 0.25.23) instead of being built from source at a pinned commit (0.25.17 plus a version bump), which removes the compile from the Docker build and from `pixi install`, along with the packages only that compile needed (eigen, gtest, fftw, pybind11, pkgconfig). Products follow isce3 0.25.23: product specification 1.6.0, per-polarization `validDataMask` layers, and updated mask values.
-- With `--subset`, the reference and secondary scenes are staged in parallel processes, the RSLC crops start as soon as the skeletons, DEM and runconfig exist, and the crops hold only the polarizations the runconfig processes. A staging failure is reported at once instead of after the other downloads finish.
+- With `--subset`, the reference and secondary scenes are staged in parallel processes, the RSLC crops start as soon as the skeletons, DEM and runconfig exist, and the crops hold only the polarizations the runconfig processes.
 
 ### Fixed
-- Production runconfigs written by isce3 0.25.16 give the unwrap `mask_type` as a single value; it is wrapped in a list when the installed isce3 schema requires one.
+- Production runconfigs written by isce3 0.25.16 give the unwrap `mask_type` as a single value; it is wrapped in a list, as the pinned isce3's schema requires.
 - A GUNW pair whose frequency A has no HH layer (e.g. `SVSH` or `DVDV` acquisitions) no longer fails with "Requested polarization HH not found" ([#46](https://github.com/ASFHyP3/hyp3-isce3/issues/46)). The runconfig template's frequency A polarization list, which is another pair's, is replaced by every frequency A polarization both RSLCs hold. A dual-pol pair therefore now yields a GUNW with both polarizations (e.g. HH and HV) where it gave HH only. A pair with no frequency A polarization in common is rejected before any cropping.
 - `process.download_yaml(keyword)` is now `process.get_template_yaml(frame, bandwidth_mhz)`: it copies a shipped fallback runconfig when there is no production one to download, and it needs the frequency A bandwidth to choose either.
 - The runconfig template is now chosen by frame and frequency A bandwidth. A frame can hold production GUNWs of several bandwidths, and the first one found was used whatever its mode, giving e.g. a 20 MHz pair the 40 MHz multilook looks.
