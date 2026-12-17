@@ -2,6 +2,8 @@
 
 import earthaccess
 
+from hyp3_isce3.names import granule_priority
+
 
 # A NISAR product's maturity is baked into its CMR collection short-name, and granules are
 # spread across stages at any given time: beta/commissioning granules stay in BETA, newer ones
@@ -24,7 +26,7 @@ def nisar_short_names(level: str, product: str) -> list[str]:
 
 
 def search_nisar(level: str, product: str, **query: str) -> list[earthaccess.DataGranule]:
-    """Search every maturity collection of a NISAR product.
+    """Search every maturity collection of a NISAR product, newest release first.
 
     Args:
         level: Processing level, e.g. 'L1' or 'L2'.
@@ -32,7 +34,7 @@ def search_nisar(level: str, product: str, **query: str) -> list[earthaccess.Dat
         **query: earthaccess.search_data filters, e.g. granule_name or readable_granule_name.
 
     Returns:
-        The granules found, in the order of the collections.
+        The granules found, sorted by :func:`granule_priority`, so the first match is the one to use.
     """
     short_names = nisar_short_names(level, product)
     results = []
@@ -41,7 +43,9 @@ def search_nisar(level: str, product: str, **query: str) -> list[earthaccess.Dat
         results += earthaccess.search_data(count=-1, short_name=short_name, **query)
     if not results:
         raise ValueError(f'No NISAR {level} {product} granule found for {query} in {short_names}')
-    return results
+    # L0B granules are named for their product type, RRSD, but names.py calls them L0B like the rest of the code.
+    name_type = 'L0B' if product == 'RRSD' else product
+    return sorted(results, key=lambda g: granule_priority(g['umm']['GranuleUR'], name_type), reverse=True)
 
 
 def find_rslc(scene_name: str) -> earthaccess.DataGranule:

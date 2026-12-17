@@ -7,7 +7,7 @@ import asf_search as asf
 import yaml
 
 import hyp3_isce3
-from hyp3_isce3.names import decode_name, granule_priority
+from hyp3_isce3.names import decode_name
 from hyp3_isce3.search import search_nisar
 
 
@@ -175,8 +175,8 @@ def get_gunw_template(frame: str, bandwidth_mhz: int) -> dict:
             fallback = schemas / 'gunw_fallback_40.yaml'
         log.warning(f'No production {bandwidth_mhz} MHz GUNW found for frame {frame}; using {fallback.name}.')
         return yaml.safe_load(fallback.read_text())
-    # Take the newest release, or the first one found when several tie.
-    res = asf.granule_search(max(gunws, key=lambda gunw: granule_priority(gunw, 'GUNW')))
+    # The search lists the newest release first.
+    res = asf.granule_search(gunws[0])
     yaml_url = res.find_urls(pattern=r'.yaml')[0]
     asf.download_url(url=yaml_url, path='./', filename='temp.yaml')
 
