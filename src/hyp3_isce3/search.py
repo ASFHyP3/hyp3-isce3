@@ -6,7 +6,7 @@ import earthaccess
 # A NISAR product's maturity is baked into its CMR collection short-name, and granules are
 # spread across stages at any given time: beta/commissioning granules stay in BETA, newer ones
 # in PROVISIONAL, and final/validated ones drop the tag ('' -> operational). We can't know a
-# given granule's maturity ahead of time, so lookups search every stage, newest processing first.
+# given granule's maturity ahead of time, so lookups search every stage.
 NISAR_MATURITIES = ('PROVISIONAL', 'BETA', '')  # '' == operational
 
 
@@ -24,7 +24,7 @@ def nisar_short_names(level: str, product: str) -> list[str]:
 
 
 def search_nisar(level: str, product: str, **query: str) -> list[earthaccess.DataGranule]:
-    """Search each maturity collection of a NISAR product until one returns granules.
+    """Search every maturity collection of a NISAR product.
 
     Args:
         level: Processing level, e.g. 'L1' or 'L2'.
@@ -32,15 +32,16 @@ def search_nisar(level: str, product: str, **query: str) -> list[earthaccess.Dat
         **query: earthaccess.search_data filters, e.g. granule_name or readable_granule_name.
 
     Returns:
-        The granules from the first collection with a match.
+        The granules found, in the order of the collections.
     """
     short_names = nisar_short_names(level, product)
+    results = []
     for short_name in short_names:
         # count=-1 (all results) is earthaccess's default, given here so the query keywords can't bind to it.
-        results = earthaccess.search_data(count=-1, short_name=short_name, **query)
-        if results:
-            return results
-    raise ValueError(f'No NISAR {level} {product} granule found for {query} in {short_names}')
+        results += earthaccess.search_data(count=-1, short_name=short_name, **query)
+    if not results:
+        raise ValueError(f'No NISAR {level} {product} granule found for {query} in {short_names}')
+    return results
 
 
 def find_rslc(scene_name: str) -> earthaccess.DataGranule:
