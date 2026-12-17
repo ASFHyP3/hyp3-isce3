@@ -21,10 +21,9 @@ from nisar.products.readers.Raw.Raw import RawBase
 from nisar.products.readers.orbit import load_orbit_from_xml
 from nisar.workflows import focus as nisar_focus
 
-from hyp3_isce3.cli import nullable_subset_list, parse_subset
-from hyp3_isce3.dem import mosaic_tiles
-from hyp3_isce3.focus.ancillary import download_latest_ancillaries, download_named_ancillaries
-from hyp3_isce3.focus.inputs import decode_l0b_name, download_l0b, find_l0b, get_template, l0b_footprint
+from hyp3_isce3.cli import nullable_list, parse_subset
+from hyp3_isce3.focus.ancillary import get_latest_ancillaries, get_named_ancillaries
+from hyp3_isce3.focus.inputs import find_l0b, get_l0b, get_l0b_footprint, get_template
 from hyp3_isce3.focus.subset import (
     fill_pulses,
     focus_geometry,
@@ -36,7 +35,9 @@ from hyp3_isce3.focus.subset import (
     to_datetime,
     write_skeleton,
 )
-from hyp3_isce3.process import get_template_yaml
+from hyp3_isce3.gunw.runconfig import get_gunw_template
+from hyp3_isce3.inputs import mosaic_tiles
+from hyp3_isce3.names import decode_name
 
 
 log = logging.getLogger(__name__)
@@ -120,7 +121,7 @@ def get_frame_times(l0b_path: str, orbit_path: str, track_frame_polygon: str) ->
     side = raw.identification.lookDirection
     # Crop the orbit to the L0B's span, so geo2rdr's search starts on this pass of a multi-pass orbit
     # file. The margin keeps vertices of a frame that extends past the L0B inside the orbit.
-    l0b = decode_l0b_name(Path(l0b_path).stem)
+    l0b = decode_name(l0b_path, 'L0B')
     margin = timedelta(seconds=60)
     orbit = load_orbit_from_xml(orbit_path)
     orbit = orbit.crop(
@@ -238,14 +239,14 @@ def _run_focus(
             skeleton = str(write_skeleton(remote, f'{l0b_name}_skeleton.h5'))
         l0b_paths = [skeleton]
     else:
-        l0b_paths = [download_l0b(granule) for granule in l0b_granules]
+        l0b_paths = [get_l0b(granule) for granule in l0b_granules]
         log.info(f'Downloaded L0B: {[Path(p).name for p in l0b_paths]}')
 
     if is_production:
-        ancillaries = download_named_ancillaries(groups['dynamic_ancillary_file_group'])
+        ancillaries = get_named_ancillaries(groups['dynamic_ancillary_file_group'])
     else:
-        l0b = decode_l0b_name(l0b_name)
-        ancillaries = download_latest_ancillaries(l0b['start_time'], l0b['end_time'])
+        l0b = decode_name(l0b_name, 'L0B')
+        ancillaries = get_latest_ancillaries(l0b['start_time'], l0b['end_time'])
         # The fallback's output times are blank (the whole L0B); cut the output to the frame instead.
         start_time, end_time = get_frame_times(
             l0b_paths[0], ancillaries['orbit'], groups['geometry']['track_frame_polygon']
@@ -257,7 +258,7 @@ def _run_focus(
         template_yaml.write_text(yaml.safe_dump(runconfig, sort_keys=False))
 
     # The DEM must cover the focused swath: the L0B footprints, trimmed to the frame.
-    footprint = shapely.union_all([l0b_footprint(granule) for granule in l0b_granules])
+    footprint = shapely.union_all([get_l0b_footprint(granule) for granule in l0b_granules])
     footprint = footprint.intersection(shapely.from_geojson(groups['geometry']['track_frame_polygon']))
     # mosaic_tiles reads only the bounding box when one is given (the path argument is not used then).
     dem_path = mosaic_tiles('NISAR_DEM', l0b_paths[0], list(footprint.bounds), 'dem.tif')
@@ -277,12 +278,11 @@ def _run_focus(
         # 2. Cut the output grid to the AOI: its zero-Doppler time span and slant-range span, snapped onto
         #    the full-frame grid's multilook lattice so a subset GUNW matches a full-frame one. The lattice
         #    uses the looks of the GUNW runconfig the GUNW workflow will pick for this frame.
-        l0b = decode_l0b_name(l0b_name)
+        l0b = decode_name(l0b_name, 'L0B')
         # Frequency A bandwidth in MHz, from the mode the L0Bs share.
         bandwidth_mhz = round(nisar_focus.get_bands(geometry.common_mode)['A'].width / 1e6)
-        gunw_yaml = get_template_yaml(f'{l0b["track"]}_{l0b["direction"]}_{frame:03d}', bandwidth_mhz)
-        output_grid = output_grid_for_aoi(cfg, subset, geometry, gunw_yaml)
-        gunw_yaml.unlink()
+        gunw_runconfig = get_gunw_template(f'{l0b["track"]}_{l0b["direction"]}_{frame:03d}', bandwidth_mhz)
+        output_grid = output_grid_for_aoi(cfg, subset, geometry, gunw_runconfig)
         runconfig['runconfig']['groups']['processing']['output_grid'].update(output_grid)
         yaml_path.write_text(yaml.safe_dump(runconfig, sort_keys=False))
         del geometry  # holds the frame DEM, not needed during the focus
@@ -329,13 +329,16 @@ def main() -> None:
     )
     parser.add_argument(
         '--subset',
-        type=nullable_subset_list,
+        type=nullable_list,
         nargs='*',
         help='Optional WGS84 bounding box to focus only (LON_MIN LAT_MIN LON_MAX LAT_MAX); streams just its pulses. '
         'On quad-pol L0Bs, also pass --polarizations with a single transmit (e.g. HH HV)',
     )
     args = parser.parse_args()
-    args.subset = parse_subset(args.subset)
+    try:
+        args.subset = parse_subset(args.subset)
+    except ValueError as error:
+        parser.error(str(error))
 
     product_file = process_focus(args.granule, args.frame, args.polarizations, args.subset)
 
