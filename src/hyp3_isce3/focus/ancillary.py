@@ -21,7 +21,7 @@ ANCILLARY_COLLECTIONS = {
 }
 
 
-def download_by_name(short_name: str, filename: str) -> str:
+def get_by_name(short_name: str, filename: str) -> str:
     """Download one ancillary file by its file name (the granule is named by the file's stem)."""
     results = earthaccess.search_data(short_name=short_name, granule_name=Path(filename).stem)
     files = [f for f in earthaccess.download(results) if Path(f).name == Path(filename).name]
@@ -30,7 +30,7 @@ def download_by_name(short_name: str, filename: str) -> str:
     return str(files[0])
 
 
-def download_newest_version(short_name: str, prefix: str) -> str:
+def get_newest_version(short_name: str, prefix: str) -> str:
     """Download the newest granule whose name starts with prefix; names end in a date and version, so sort works."""
     results = earthaccess.search_data(short_name=short_name, granule_name=f'{prefix}*')
     if not results:
@@ -40,7 +40,7 @@ def download_newest_version(short_name: str, prefix: str) -> str:
     return str(earthaccess.download([newest])[0])
 
 
-def download_by_time(short_name: str, patterns: list[str], start: datetime, end: datetime) -> str:
+def get_by_time(short_name: str, patterns: list[str], start: datetime, end: datetime) -> str:
     """Download the newest file covering [start, end], trying patterns from most to least accurate."""
     temporal = (start.strftime('%Y-%m-%d %H:%M:%S'), end.strftime('%Y-%m-%d %H:%M:%S'))
     for pattern in patterns:
@@ -54,7 +54,7 @@ def download_by_time(short_name: str, patterns: list[str], start: datetime, end:
     return str(files[-1])
 
 
-def download_named_ancillaries(ancillary_group: dict) -> dict:
+def get_named_ancillaries(ancillary_group: dict) -> dict:
     """Download the ancillary files a production runconfig names, so the focus matches production.
 
     Args:
@@ -66,11 +66,11 @@ def download_named_ancillaries(ancillary_group: dict) -> dict:
     paths = {}
     for field, short_name in ANCILLARY_COLLECTIONS.items():
         filename = ancillary_group.get(field)
-        paths[field] = download_by_name(short_name, Path(filename).name) if filename else None
+        paths[field] = get_by_name(short_name, Path(filename).name) if filename else None
     return paths
 
 
-def download_latest_ancillaries(start: datetime, end: datetime) -> dict:
+def get_latest_ancillaries(start: datetime, end: datetime) -> dict:
     """Pick ancillary files for an L0B with no production runconfig: by time, and newest calibration.
 
     Args:
@@ -82,20 +82,20 @@ def download_latest_ancillaries(start: datetime, end: datetime) -> dict:
     """
     return {
         # Most to least accurate: precise, medium, near-real-time, then forecast orbit ephemeris.
-        'orbit': download_by_time('NISAR_OE', ['*POE*', '*MOE*', '*NOE*', '*FOE*'], start, end),
+        'orbit': get_by_time('NISAR_OE', ['*POE*', '*MOE*', '*NOE*', '*FOE*'], start, end),
         # L-band radar pointing, most to least accurate: precise, near-real-time, then forecast.
-        'pointing': download_by_time(
+        'pointing': get_by_time(
             'NISAR_RP', ['NISAR_ANC_L_PR_PRP*', 'NISAR_ANC_L_PR_NRP*', 'NISAR_ANC_L_PR_FRP*'], start, end
         ),
-        'external_calibration': download_newest_version('NISAR_ANC_AUX', 'NISAR_LSAR_EXT_CAL_'),
-        'internal_calibration': download_newest_version('NISAR_ANC_AUX', 'NISAR_LSAR_INT_CAL_'),
-        'antenna_pattern': download_newest_version('NISAR_ANC_AUX', 'NISAR_ANTPAT_'),
+        'external_calibration': get_newest_version('NISAR_ANC_AUX', 'NISAR_LSAR_EXT_CAL_'),
+        'internal_calibration': get_newest_version('NISAR_ANC_AUX', 'NISAR_LSAR_INT_CAL_'),
+        'antenna_pattern': get_newest_version('NISAR_ANC_AUX', 'NISAR_ANTPAT_'),
     }
 
 
 def get_frame_polygon(track: int, frame: int) -> str:
     """Read a frame's polygon from the newest NISAR track-frame database, as GeoJSON."""
-    gpkg = download_newest_version('NISAR_ANC_AUX', 'NISAR_TrackFrame_L_')
+    gpkg = get_newest_version('NISAR_ANC_AUX', 'NISAR_TrackFrame_L_')
     frames = gpd.read_file(gpkg)
     match = frames[(frames.track == track) & (frames.frame == frame)]
     if match.empty:
