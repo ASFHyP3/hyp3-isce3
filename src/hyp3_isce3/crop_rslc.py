@@ -54,7 +54,6 @@ extended to cover them.
 """
 
 import logging
-import math
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -62,10 +61,12 @@ import earthaccess
 import h5py
 import isce3
 import numpy as np
-import yaml
+import utm
 from nisar.products.readers import SLC
+from nisar.workflows import stage_dem
 from pyproj import Transformer
 
+from hyp3_isce3.grid import snap_to_grid, solve_aoi_corners
 from hyp3_isce3.search import find_rslc
 
 
@@ -95,18 +96,6 @@ def _padded_slice(axis: np.ndarray, lo: float, hi: float, margin: int) -> tuple[
     i0, i1 = np.searchsorted(axis, [lo, hi])
     # Pad each side and clamp to the axis bounds.
     return int(max(0, i0 - margin)), int(min(len(axis), i1 + margin))
-
-
-def _snap_to_grid(value: float, step: float, origin: float = 0, expand_up: bool = False) -> float:
-    """Snap ``value`` onto the lattice ``origin + k * step``.
-
-    Floors to the node at or below ``value`` (or ceils to the node at or above it when
-    ``expand_up``). Both crops snap to a grid so the cropped output's cells coincide with a
-    full-frame run's: the radar window to the multilook looks (``origin`` 0), the geocode box
-    to the posting (``origin`` the runconfig anchor). Integer ``value``/``step`` give an int.
-    """
-    round_to_node = math.ceil if expand_up else math.floor
-    return origin + round_to_node((value - origin) / step) * step
 
 
 def _nested_band_window(
@@ -151,44 +140,6 @@ def _nested_band_window(
     # Last side sample at or before the main window's last sample.
     side_stop = min(len(slant_side), (p1 - 1 - offset) // ratio + 1)
     return (start, p1), (side_start, side_stop)
-
-
-def solve_aoi_corners(
-    orbit: isce3.core.Orbit,
-    radar_grid: isce3.product.RadarGridParameters,
-    bbox_wgs84: list[float],
-    dem_file: str | Path,
-) -> tuple[list[float], list[float]]:
-    """geo2rdr the four AOI corners into the radar grid; return (az_times, slant_ranges).
-
-    Each corner is taken at its DEM height (bilinear; the DEM's reference height
-    outside its extent) and solved zero-Doppler, since NISAR RSLC is zero-Doppler
-    processed. geo2rdr solves one point at a time, so the corners are looped.
-    """
-    ellipsoid = isce3.core.Ellipsoid()
-    zero_doppler = isce3.core.LUT2d()  # empty LUT == Doppler 0 (zero-Doppler RSLC)
-    dem_raster = isce3.io.Raster(str(dem_file))
-    dem = isce3.geometry.DEMInterpolator(dem_raster)
-    dem.load_dem(dem_raster)
-
-    lon_min, lat_min, lon_max, lat_max = bbox_wgs84
-    corners = [(lon_min, lat_min), (lon_min, lat_max), (lon_max, lat_min), (lon_max, lat_max)]
-    az_times, slant_ranges = [], []
-    for lon, lat in corners:
-        lon_rad, lat_rad = np.radians(lon), np.radians(lat)
-        llh = np.array([lon_rad, lat_rad, dem.interpolate_lonlat(lon_rad, lat_rad)])
-        try:
-            aztime, srange = isce3.geometry.geo2rdr(
-                llh, ellipsoid, orbit, zero_doppler, radar_grid.wavelength, radar_grid.lookside
-            )
-        except RuntimeError as e:
-            # geo2rdr does not converge for a corner off the reachable geometry.
-            raise ValueError(
-                f'geo2rdr could not solve AOI corner (lon={lon}, lat={lat}); the AOI may not overlap this acquisition.'
-            ) from e
-        az_times.append(aztime)
-        slant_ranges.append(srange)
-    return az_times, slant_ranges
 
 
 def _check_epoch_alignment(radar_grid: isce3.product.RadarGridParameters, swath_t: np.ndarray) -> None:
@@ -269,9 +220,9 @@ def aoi_to_radar_window(
 
     # Floor the window start to a multiple of the looks (multilook alignment; see module docstring).
     a0, a1 = _padded_slice(swath_t, a_lo, a_hi, margin)
-    window = {'az': (int(_snap_to_grid(a0, az_looks)), a1)}
+    window = {'az': (int(snap_to_grid(a0, az_looks)), a1)}
     p0, p1 = _padded_slice(slant_axes['frequencyA'], r_lo, r_hi, margin)
-    window['frequencyA'] = (int(_snap_to_grid(p0, rg_looks)), p1)
+    window['frequencyA'] = (int(snap_to_grid(p0, rg_looks)), p1)
     for fr in freq_groups:
         if fr == 'frequencyA':
             continue
@@ -286,9 +237,25 @@ def aoi_to_radar_window(
     return window
 
 
-def geocode_subset_box(
-    subset: list[float], epsg_code: int, template_yaml: str | Path
-) -> tuple[float, float, float, float]:
+def get_epsg_code(reference_path: str) -> int:
+    """Get the UTM EPSG code of the full reference scene.
+
+    The zone is always taken from the whole frame, never a subset: the subset's geocode box is
+    snapped onto the full-frame grid, which only works in the frame's projection.
+
+    Args:
+        reference_path: Path of the reference scene (full product or skeleton).
+
+    Returns:
+        epsg_code: UTM EPSG code of the full scene's centroid.
+    """
+    poly, _ = stage_dem.determine_polygon(reference_path, bbox=None, bbox_epsg='4326')
+    _, _, zone_number, zone_letter = utm.from_latlon(poly.centroid.y, poly.centroid.x)
+    epsg_base = 32600 if zone_letter >= 'N' else 32700  # northern vs southern hemisphere
+    return epsg_base + zone_number
+
+
+def geocode_subset_box(subset: list[float], epsg_code: int, runconfig: dict) -> tuple[float, float, float, float]:
     """Reproject the WGS84 AOI to the output UTM box and snap it onto the full-frame geocode grid.
 
     Two steps that together produce the geocode output box. First reproject the lon/lat AOI
@@ -306,7 +273,7 @@ def geocode_subset_box(
     Args:
         subset: AOI bounding box [lon_min, lat_min, lon_max, lat_max] in WGS84 degrees.
         epsg_code: Output UTM EPSG code; must match the template's geocode projection.
-        template_yaml: Path of the downloaded JPL runconfig (from ``process.get_template_yaml``).
+        runconfig: The GUNW template runconfig (from ``gunw.runconfig.get_gunw_template``).
 
     Returns:
         subset_utm: (xmin, ymin, xmax, ymax) box in UTM meters, snapped to the geocode grid.
@@ -317,7 +284,7 @@ def geocode_subset_box(
     transformer = Transformer.from_crs('EPSG:4326', f'EPSG:{epsg_code}', always_xy=True)
     xmin, ymin, xmax, ymax = transformer.transform_bounds(lon_min, lat_min, lon_max, lat_max)
 
-    geocode = yaml.safe_load(Path(template_yaml).read_text())['runconfig']['groups']['processing']['geocode']
+    geocode = runconfig['runconfig']['groups']['processing']['geocode']
     # The fallback runconfig has no frame grid to snap to (output_epsg is blank).
     if geocode['output_epsg'] is None or int(geocode['output_epsg']) != epsg_code:
         log.warning(
@@ -330,72 +297,11 @@ def geocode_subset_box(
     py = float(geocode['output_posting']['A']['y_posting'])
 
     # Snap each corner to anchor + integer*posting, expanding outward to keep full AOI coverage.
-    xmin = _snap_to_grid(xmin, px, ax)
-    xmax = _snap_to_grid(xmax, px, ax, expand_up=True)
-    ymin = _snap_to_grid(ymin, py, ay)
-    ymax = _snap_to_grid(ymax, py, ay, expand_up=True)
+    xmin = snap_to_grid(xmin, px, ax)
+    xmax = snap_to_grid(xmax, px, ax, expand_up=True)
+    ymin = snap_to_grid(ymin, py, ay)
+    ymax = snap_to_grid(ymax, py, ay, expand_up=True)
     return xmin, ymin, xmax, ymax
-
-
-def get_multilook_looks(template_yaml: Path) -> tuple[int, int, int]:
-    """Read the crop snapping steps from the runconfig's crossmul and phase_unwrap looks.
-
-    The wrapped interferogram is multilooked at the crossmul looks, and the unwrapped layers
-    (and the ionosphere step, for both bands) at the phase_unwrap looks, all counted from the
-    first line/sample. The RSLC crop and the subset focus floor their window origin to a multiple
-    of both so every multilook grid coincides with a full-frame run.
-
-    Args:
-        template_yaml: Path of a GUNW runconfig.
-
-    Returns:
-        az_step: Azimuth snap step, the lcm of the crossmul and phase_unwrap azimuth looks.
-        rg_step: frequencyA range snap step, the lcm of the crossmul and phase_unwrap range looks.
-        rg_looks_b: frequencyB range looks, the phase_unwrap range looks the ionosphere step uses.
-    """
-    processing = yaml.safe_load(Path(template_yaml).read_text())['runconfig']['groups']['processing']
-    crossmul, unwrap = processing['crossmul'], processing['phase_unwrap']
-    az_step = math.lcm(int(crossmul['azimuth_looks']), int(unwrap['azimuth_looks']))
-    rg_step = math.lcm(int(crossmul['range_looks']), int(unwrap['range_looks']))
-    return az_step, rg_step, int(unwrap['range_looks'])
-
-
-def get_processed_polarizations(template_yaml: Path) -> tuple[dict[str, list[str]], list[str] | None]:
-    """Read the polarizations the runconfig's steps read, for the pre-crop check and the crop.
-
-    Args:
-        template_yaml: Path of a GUNW runconfig.
-
-    Returns:
-        processed: Frequency letter -> polarizations both RSLCs must hold: those under
-            input_subset.list_of_frequencies plus, when the ionosphere correction is enabled, the
-            ones it lists for itself. A frequency listed without polarizations maps to an empty
-            list (isce3 then processes all of them). Empty when input_subset lists no frequency
-            (isce3 then processes every one).
-        keep: Polarizations for the crop to keep, or None to keep them all (some frequency is
-            processed whole).
-    """
-    processing = yaml.safe_load(Path(template_yaml).read_text())['runconfig']['groups']['processing']
-    listed = (processing.get('input_subset') or {}).get('list_of_frequencies') or {}
-    processed = {letter: list(pols or []) for letter, pols in listed.items()}
-    if not processed:
-        return processed, None
-    whole = not all(processed.values())
-    keep = {pol for pols in processed.values() for pol in pols}
-    ionosphere = processing.get('ionosphere_phase_correction') or {}
-    if ionosphere.get('enabled', True):
-        ionosphere_listed = ionosphere.get('list_of_frequencies') or {}
-        # The ionosphere step can read polarizations the main run does not, e.g. a frequency B side band.
-        for letter, pols in ionosphere_listed.items():
-            if pols and processed.get(letter) != []:
-                processed[letter] = sorted({*processed.get(letter, []), *pols})
-                keep.update(pols)
-        # For a band it lists no polarizations for, isce3 uses the main run's frequency A co-pols. When
-        # there are none (a cross-pol run) it uses every co-pol both RSLCs hold, so the crop keeps those.
-        co_pols = {'HH', 'VV'}
-        if not (ionosphere_listed.get('A') and ionosphere_listed.get('B')) and not co_pols & set(listed.get('A') or []):
-            keep |= co_pols
-    return processed, None if whole else sorted(keep)
 
 
 def get_polarizations(slc: SLC) -> dict[str, list[str]]:
