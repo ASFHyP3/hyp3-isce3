@@ -5,7 +5,7 @@ import yaml
 
 from hyp3_isce3 import process
 from hyp3_isce3.crop_rslc import get_multilook_looks
-from hyp3_isce3.process import download_yaml, get_config
+from hyp3_isce3.process import get_config, get_template_yaml
 
 
 REFERENCE = 'NISAR_L1_PR_RSLC_005_019_A_011_4005_DHDH_A_20251111T120539_20251111T120614_P05023_N_F_J_001'
@@ -169,6 +169,18 @@ def test_get_config_without_crid(monkeypatch, tmp_path):
     assert executable['partial_granule_id'].endswith('_P05023_N_F_A_001')
 
 
+def test_get_config_5mhz_mode(monkeypatch, tmp_path):
+    # isce3 has no mode code for a 5 MHz frequency A and would write 'nan', so the name carries 0500.
+    monkeypatch.chdir(tmp_path)
+    reference, secondary = (name.replace('4005_DHDH', '0505_SVSH') for name in (REFERENCE, SECONDARY))
+    template = _write_template(tmp_path / 'temp.yaml')
+    yaml_path = get_config(
+        f'{reference}.h5', f'{secondary}.h5', 'R.xml', 'S.xml', 'R.nc', 'S.nc', 'DEM.tif', 'TEC.json', 'W.vrt', template
+    )
+    executable = yaml.safe_load(yaml_path.read_text())['runconfig']['groups']['primary_executable']
+    assert '_011_006_0500_{PO}_' in executable['partial_granule_id']
+
+
 def test_get_config_subset(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     groups = _get_config(tmp_path, subset_utm=(100.0, 200.0, 300.0, 400.0), output_epsg=32611)
@@ -224,7 +236,7 @@ def test_get_config_fills_blank_epsg(monkeypatch, tmp_path):
     assert processing['geocode']['top_left'] == {'y_abs': 0.0, 'x_abs': 0.0}
 
 
-def test_download_yaml_fallback(monkeypatch, tmp_path):
+def test_get_template_yaml_fallback(monkeypatch, tmp_path):
     # With no production GUNW on the frame, the shipped fallback runconfig is copied to temp.yaml.
     monkeypatch.chdir(tmp_path)
 
@@ -232,8 +244,8 @@ def test_download_yaml_fallback(monkeypatch, tmp_path):
         raise ValueError('no granules')
 
     monkeypatch.setattr(process, 'search_nisar', no_gunw)
-    template = download_yaml('019_A_011')
-    fallback = Path(process.__file__).parent / 'schemas' / 'gunw_fallback.yaml'
+    template = get_template_yaml('019_A_011', 40)
+    fallback = Path(process.__file__).parent / 'schemas' / 'gunw_fallback_40.yaml'
     assert template == Path('temp.yaml')
     assert template.read_text() == fallback.read_text()
     groups = yaml.safe_load(template.read_text())['runconfig']['groups']

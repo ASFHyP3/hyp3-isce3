@@ -239,7 +239,7 @@ def output_grid_for_aoi(
         cfg: The loaded runconfig's groups, naming the skeleton and carrying the frame's output grid.
         subset: AOI bounding box [LON_MIN, LAT_MIN, LON_MAX, LAT_MAX] in WGS84 degrees.
         geometry: focus_geometry(cfg).
-        gunw_yaml: The GUNW runconfig the GUNW workflow will use on this frame (process.download_yaml), whose
+        gunw_yaml: The GUNW runconfig the GUNW workflow will use on this frame (process.get_template_yaml), whose
             looks set the lattice; production frames differ in range looks by mode.
 
     Returns:
