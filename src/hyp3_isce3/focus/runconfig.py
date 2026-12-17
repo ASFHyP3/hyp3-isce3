@@ -1,7 +1,6 @@
 """Build the isce3 focus runconfig from a production RSLC's, or from the shipped fallback."""
 
 import logging
-import shutil
 from pathlib import Path
 
 import asf_search as asf
@@ -16,7 +15,7 @@ from hyp3_isce3.search import search_nisar
 log = logging.getLogger(__name__)
 
 
-def find_production_runconfig(l0b_name: str, frame: int) -> Path | None:
+def find_production_runconfig(l0b_name: str, frame: int) -> dict | None:
     """Download the runconfig of the production RSLC focused from this L0B on this frame.
 
     Args:
@@ -24,7 +23,7 @@ def find_production_runconfig(l0b_name: str, frame: int) -> Path | None:
         frame: Frame number.
 
     Returns:
-        Path of the downloaded runconfig, or None if no production RSLC on the frame used this L0B.
+        The runconfig, or None if no production RSLC on the frame used this L0B.
     """
     l0b = decode_name(l0b_name, 'L0B')
     pattern = f'NISAR_L1_*_RSLC_{l0b["cycle"]}_{l0b["track"]}_{l0b["direction"]}_{frame:03d}_*'
@@ -41,16 +40,16 @@ def find_production_runconfig(l0b_name: str, frame: int) -> Path | None:
         template.unlink(missing_ok=True)
         asf.download_url(url=yaml_url, path='./', filename=template.name)
         # An RSLC frame can span two L0Bs; keep this runconfig only if the requested L0B is among its inputs.
-        groups = yaml.safe_load(template.read_text())['runconfig']['groups']
-        inputs = [Path(p).stem for p in groups['input_file_group']['input_file_path']]
+        runconfig = yaml.safe_load(template.read_text())
+        template.unlink()
+        inputs = [Path(p).stem for p in runconfig['runconfig']['groups']['input_file_group']['input_file_path']]
         if l0b_name in inputs:
             log.info(f'Using the production runconfig of {rslc_name}')
-            return template
-        template.unlink()
+            return runconfig
     return None
 
 
-def get_template(l0b_name: str, frame: int) -> tuple[Path, bool]:
+def get_template(l0b_name: str, frame: int) -> tuple[dict, bool]:
     """Get the runconfig template: production if one exists for this L0B and frame, else the fallback.
 
     The fallback focuses the whole L0B (its output_grid times are blank), so its frame-specific
@@ -61,19 +60,18 @@ def get_template(l0b_name: str, frame: int) -> tuple[Path, bool]:
         frame: Frame number.
 
     Returns:
-        template: Path of the runconfig template (temp.yaml).
+        runconfig: The runconfig template.
         is_production: Whether the template came from a production RSLC.
     """
-    template = find_production_runconfig(l0b_name, frame)
-    if template is not None:
-        return template, True
+    runconfig = find_production_runconfig(l0b_name, frame)
+    if runconfig is not None:
+        return runconfig, True
 
     log.warning(f'No production RSLC found from {l0b_name} on frame {frame}; focusing the whole L0B.')
     fallback = Path(hyp3_isce3.__file__).parent / 'schemas' / 'rslc_fallback.yaml'
-    template = Path(shutil.copy(fallback, 'temp.yaml'))
+    runconfig = yaml.safe_load(fallback.read_text())
 
     l0b = decode_name(l0b_name, 'L0B')
-    runconfig = yaml.safe_load(template.read_text())
     groups = runconfig['runconfig']['groups']
     groups['geometry'].update(
         {
@@ -92,11 +90,10 @@ def get_template(l0b_name: str, frame: int) -> tuple[Path, bool]:
     )
     # The L0B input stays in the template so the caller reads it the same way as a production one.
     groups['input_file_group']['input_file_path'] = [f'{l0b_name}.h5']
-    template.write_text(yaml.safe_dump(runconfig, sort_keys=False))
-    return template, False
+    return runconfig, False
 
 
-def get_config(template_yaml: Path, l0b_paths: list[str], ancillaries: dict, dem_path: str) -> Path:
+def get_config(runconfig: dict, l0b_paths: list[str], ancillaries: dict, dem_path: str) -> Path:
     """Create the focus runconfig from a production (or fallback) RSLC runconfig.
 
     The template supplies every processing setting, the frame geometry and output times, and the
@@ -104,7 +101,7 @@ def get_config(template_yaml: Path, l0b_paths: list[str], ancillaries: dict, dem
     paths, output locations, the ASF on-demand identity, and the GPU switch.
 
     Args:
-        template_yaml: Path of the runconfig template (from :func:`get_template`).
+        runconfig: The runconfig template (from :func:`get_template`), changed in place.
         l0b_paths: Local paths of the L0B files, in the template's order.
         ancillaries: Local path of each ancillary file, keyed by runconfig field.
         dem_path: Path of the DEM file.
@@ -112,7 +109,6 @@ def get_config(template_yaml: Path, l0b_paths: list[str], ancillaries: dict, dem
     Returns:
         yaml_file: Path of the configuration file.
     """
-    runconfig = yaml.safe_load(Path(template_yaml).read_text())
     groups = runconfig['runconfig']['groups']
 
     # Rebuild the input and ancillary groups from our files so none of production's job-local

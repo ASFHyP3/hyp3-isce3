@@ -23,7 +23,8 @@ from nisar.workflows import focus as nisar_focus
 
 from hyp3_isce3.cli import nullable_list, parse_subset
 from hyp3_isce3.focus.ancillary import get_latest_ancillaries, get_named_ancillaries
-from hyp3_isce3.focus.inputs import find_l0b, get_l0b, get_l0b_footprint, get_template
+from hyp3_isce3.focus.inputs import find_l0b, get_l0b, get_l0b_footprint
+from hyp3_isce3.focus.runconfig import get_config, get_template
 from hyp3_isce3.focus.subset import (
     fill_pulses,
     focus_geometry,
@@ -41,60 +42,6 @@ from hyp3_isce3.names import decode_name
 
 
 log = logging.getLogger(__name__)
-
-
-def get_config(template_yaml: Path, l0b_paths: list[str], ancillaries: dict, dem_path: str) -> Path:
-    """Create the focus runconfig from a production (or fallback) RSLC runconfig.
-
-    The template supplies every processing setting, the frame geometry and output times, and the
-    release metadata. Only the fields that differ for our run are overwritten: input and ancillary
-    paths, output locations, the ASF on-demand identity, and the GPU switch.
-
-    Args:
-        template_yaml: Path of the runconfig template (from :func:`get_template`).
-        l0b_paths: Local paths of the L0B files, in the template's order.
-        ancillaries: Local path of each ancillary file, keyed by runconfig field.
-        dem_path: Path of the DEM file.
-
-    Returns:
-        yaml_file: Path of the configuration file.
-    """
-    runconfig = yaml.safe_load(Path(template_yaml).read_text())
-    groups = runconfig['runconfig']['groups']
-
-    # Rebuild the input and ancillary groups from our files so none of production's job-local
-    # paths can leak through; only the ancillary descriptions are carried over.
-    groups['input_file_group'] = {'input_file_path': l0b_paths, 'qa_input_file': 'output/rslc.h5'}
-    descriptions = {
-        key: value
-        for key, value in groups.get('dynamic_ancillary_file_group', {}).items()
-        if key.endswith('_description')
-    }
-    groups['dynamic_ancillary_file_group'] = {'dem_file': dem_path, **ancillaries, **descriptions}
-    groups['product_path_group'] = {
-        'product_path': 'output',
-        'scratch_path': 'scratch',
-        'sas_output_file': 'output/rslc.h5',
-        'sas_config_file': None,
-        'product_counter': 1,
-        'qa_output_dir': 'output',
-    }
-
-    # Keep production's CRID, product version, and DOI; label the product as ASF on-demand.
-    executable = groups['primary_executable']
-    executable['processing_type'] = 'OD'
-    executable['processing_center'] = 'A'
-    # Relabel the granule ID's processing type (field 2, 'PR') and producer (second-to-last field, 'J').
-    fields = executable['partial_granule_id'].split('_')
-    fields[2], fields[-2] = 'OD', 'A'
-    executable['partial_granule_id'] = '_'.join(fields)
-
-    # isce3 raises if no CUDA device is found, so a job landing on a CPU node fails immediately.
-    groups['worker'] = {'gpu_enabled': True, 'gpu_id': 0}
-
-    yaml_file = Path('focus.yaml')
-    yaml_file.write_text(yaml.safe_dump(runconfig, sort_keys=False))
-    return yaml_file
 
 
 def get_frame_times(l0b_path: str, orbit_path: str, track_frame_polygon: str) -> tuple[datetime, datetime]:
@@ -184,6 +131,128 @@ def only_polarizations(polarizations: list[str] | None) -> Iterator[None]:
         PolChannelSet.from_raw = from_raw
 
 
+def stage_l0b(l0b_name: str, frame: int, subset: list[float] | None) -> tuple[Path, list[earthaccess.DataGranule]]:
+    """Download the inputs of a focus and write its runconfig, all in the current directory.
+
+    Args:
+        l0b_name: Name of the L0B granule.
+        frame: Frame number to focus.
+        subset: WGS84 bounding box to focus. When given, only a skeleton of the L0B is downloaded,
+            which :func:`stage_subset` fills in.
+
+    Returns:
+        yaml_path: Path of the runconfig naming the staged inputs.
+        l0b_granules: The L0B granules the frame is focused from.
+    """
+    earthaccess.login()
+    runconfig, is_production = get_template(l0b_name, frame)
+    groups = runconfig['runconfig']['groups']
+
+    # A production frame can span two L0Bs; fetch every one its runconfig lists.
+    l0b_names = [Path(p).stem for p in groups['input_file_group']['input_file_path']]
+    l0b_granules = [find_l0b(name) for name in l0b_names]
+    if subset:
+        if len(l0b_granules) > 1:
+            raise NotImplementedError('--subset is not supported on a frame focused from two L0Bs')
+        # Stream a skeleton (everything but the signal arrays) instead of the full L0B. It is the L0B
+        # for every step, and the AOI's pulses are streamed into it once the output grid is known.
+        with open_remote_l0b(l0b_granules[0]) as remote:
+            l0b_paths = [str(write_skeleton(remote, f'{l0b_name}_skeleton.h5'))]
+    else:
+        l0b_paths = [get_l0b(granule) for granule in l0b_granules]
+        log.info(f'Downloaded L0B: {[Path(p).name for p in l0b_paths]}')
+
+    if is_production:
+        ancillaries = get_named_ancillaries(groups['dynamic_ancillary_file_group'])
+    else:
+        l0b = decode_name(l0b_name, 'L0B')
+        ancillaries = get_latest_ancillaries(l0b['start_time'], l0b['end_time'])
+        # The fallback's output times are blank (the whole L0B); cut the output to the frame instead.
+        start_time, end_time = get_frame_times(
+            l0b_paths[0], ancillaries['orbit'], groups['geometry']['track_frame_polygon']
+        )
+        groups['processing']['output_grid'].update({'start_time': start_time, 'end_time': end_time})
+
+    # The DEM must cover the focused swath: the L0B footprints, trimmed to the frame.
+    footprint = shapely.union_all([get_l0b_footprint(granule) for granule in l0b_granules])
+    footprint = footprint.intersection(shapely.from_geojson(groups['geometry']['track_frame_polygon']))
+    # mosaic_tiles reads only the bounding box when one is given (the path argument is not used then).
+    dem_path = mosaic_tiles('NISAR_DEM', l0b_paths[0], list(footprint.bounds), 'dem.tif')
+
+    return get_config(runconfig, l0b_paths, ancillaries, dem_path), l0b_granules
+
+
+def stage_subset(
+    yaml_path: Path,
+    l0b_granule: earthaccess.DataGranule,
+    l0b_name: str,
+    frame: int,
+    polarizations: list[str] | None,
+    subset: list[float],
+) -> contextlib.AbstractContextManager[None]:
+    """Cut the runconfig's output grid to the AOI and stream the pulses it needs into the L0B skeleton.
+
+    Args:
+        yaml_path: Path of the runconfig from :func:`stage_l0b`, updated with the AOI's output grid.
+        l0b_granule: The L0B granule the skeleton came from.
+        l0b_name: Name of the L0B granule.
+        frame: Frame number to focus.
+        polarizations: Only stream these polarizations (e.g. ['HH']); None streams every channel.
+        subset: WGS84 bounding box [LON_MIN, LAT_MIN, LON_MAX, LAT_MAX] to focus.
+
+    Returns:
+        reads: Context in which isce3 reads the streamed pulses, to run the focus in.
+    """
+    runconfig = yaml.safe_load(yaml_path.read_text())
+    groups = runconfig['runconfig']['groups']
+    skeleton = groups['input_file_group']['input_file_path'][0]
+    cfg = nisar_focus.load_config(str(yaml_path)).runconfig.groups
+    geometry = focus_geometry(cfg)
+
+    # 1. The tone-rank RFI blocks of the full-frame focus; the subset focus must tile the same pulses.
+    rfi_blocks = production_rfi_blocks(cfg, geometry, skeleton, polarizations)
+
+    # 2. Cut the output grid to the AOI: its zero-Doppler time span and slant-range span, snapped onto
+    #    the full-frame grid's multilook lattice so a subset GUNW matches a full-frame one. The lattice
+    #    uses the looks of the GUNW runconfig the GUNW workflow will pick for this frame.
+    l0b = decode_name(l0b_name, 'L0B')
+    # Frequency A bandwidth in MHz, from the mode the L0Bs share.
+    bandwidth_mhz = round(nisar_focus.get_bands(geometry.common_mode)['A'].width / 1e6)
+    gunw_runconfig = get_gunw_template(f'{l0b["track"]}_{l0b["direction"]}_{frame:03d}', bandwidth_mhz)
+    groups['processing']['output_grid'].update(output_grid_for_aoi(cfg, subset, geometry, gunw_runconfig))
+    yaml_path.write_text(yaml.safe_dump(runconfig, sort_keys=False))
+    del geometry  # holds the frame DEM, not needed while the pulses stream
+
+    # 3. Stream the pulses that grid needs into the skeleton, which the focus then reads as the L0B.
+    #    Planned on the focused channels only, as the focus plans; steps 1-2 keep production's channels.
+    with only_polarizations(polarizations):
+        windows = plan_pulses(nisar_focus.load_config(str(yaml_path)).runconfig.groups, skeleton, rfi_blocks)
+    with open_remote_l0b(l0b_granule) as remote:
+        fill_pulses(skeleton, windows, remote)
+    return read_filled_pulses(skeleton, windows, rfi_blocks)
+
+
+def run_focus(yaml_path: Path, polarizations: list[str] | None, reads: contextlib.AbstractContextManager[None]) -> Path:
+    """Run the isce3 focus workflow.
+
+    Args:
+        yaml_path: Path of the runconfig.
+        polarizations: Only focus these polarizations (e.g. ['HH']); None focuses every channel.
+        reads: Context to run the focus in, from :func:`stage_subset`; a null context for a whole frame.
+
+    Returns:
+        output: Path of the RSLC h5 file.
+    """
+    log.info(f'Running the isce3 focus workflow on the GPU, polarizations: {polarizations or "all"}')
+    with only_polarizations(polarizations), reads:
+        nisar_focus.focus(nisar_focus.load_config(str(yaml_path)), str(yaml_path))
+
+    output = Path('output/rslc.h5')
+    if not output.exists():
+        raise RuntimeError('The RSLC file was not written!')
+    return output
+
+
 def process_focus(
     l0b_name: str, frame: int, polarizations: list[str] | None = None, subset: list[float] | None = None
 ) -> Path:
@@ -205,114 +274,22 @@ def process_focus(
     run_dir = Path(f'{l0b_name}_F{frame:03d}').resolve()
     run_dir.mkdir(exist_ok=True)
     with contextlib.chdir(run_dir):
-        zip_name = _run_focus(l0b_name, frame, polarizations, subset)
-    return run_dir / zip_name
+        yaml_path, l0b_granules = stage_l0b(l0b_name, frame, subset)
+        reads: contextlib.AbstractContextManager[None] = contextlib.nullcontext()
+        if subset:
+            reads = stage_subset(yaml_path, l0b_granules[0], l0b_name, frame, polarizations, subset)
+        output = run_focus(yaml_path, polarizations, reads)
 
-
-def _run_focus(
-    l0b_name: str, frame: int, polarizations: list[str] | None = None, subset: list[float] | None = None
-) -> str:
-    """Stage the inputs, run the isce3 focus, and zip the RSLC, all in the current directory.
-
-    Args:
-        l0b_name: Name of the L0B granule.
-        frame: Frame number to focus.
-        polarizations: Only focus these polarizations (e.g. ['HH']); None focuses every channel.
-        subset: Only focus this WGS84 bounding box; None focuses the whole frame.
-
-    Returns:
-        zip_name: File name of the zip holding the RSLC h5 file and its runconfig.
-    """
-    earthaccess.login()
-    template_yaml, is_production = get_template(l0b_name, frame)
-    groups = yaml.safe_load(template_yaml.read_text())['runconfig']['groups']
-
-    # A production frame can span two L0Bs; fetch every one its runconfig lists.
-    l0b_names = [Path(p).stem for p in groups['input_file_group']['input_file_path']]
-    l0b_granules = [find_l0b(name) for name in l0b_names]
-    if subset:
-        if len(l0b_granules) > 1:
-            raise NotImplementedError('--subset is not supported on a frame focused from two L0Bs')
-        # Stream a skeleton (everything but the signal arrays) instead of the full L0B. It is the L0B
-        # for every step, and the AOI's pulses are streamed into it once the output grid is known.
-        with open_remote_l0b(l0b_granules[0]) as remote:
-            skeleton = str(write_skeleton(remote, f'{l0b_name}_skeleton.h5'))
-        l0b_paths = [skeleton]
-    else:
-        l0b_paths = [get_l0b(granule) for granule in l0b_granules]
-        log.info(f'Downloaded L0B: {[Path(p).name for p in l0b_paths]}')
-
-    if is_production:
-        ancillaries = get_named_ancillaries(groups['dynamic_ancillary_file_group'])
-    else:
-        l0b = decode_name(l0b_name, 'L0B')
-        ancillaries = get_latest_ancillaries(l0b['start_time'], l0b['end_time'])
-        # The fallback's output times are blank (the whole L0B); cut the output to the frame instead.
-        start_time, end_time = get_frame_times(
-            l0b_paths[0], ancillaries['orbit'], groups['geometry']['track_frame_polygon']
-        )
-        runconfig = yaml.safe_load(template_yaml.read_text())
-        runconfig['runconfig']['groups']['processing']['output_grid'].update(
-            {'start_time': start_time, 'end_time': end_time}
-        )
-        template_yaml.write_text(yaml.safe_dump(runconfig, sort_keys=False))
-
-    # The DEM must cover the focused swath: the L0B footprints, trimmed to the frame.
-    footprint = shapely.union_all([get_l0b_footprint(granule) for granule in l0b_granules])
-    footprint = footprint.intersection(shapely.from_geojson(groups['geometry']['track_frame_polygon']))
-    # mosaic_tiles reads only the bounding box when one is given (the path argument is not used then).
-    dem_path = mosaic_tiles('NISAR_DEM', l0b_paths[0], list(footprint.bounds), 'dem.tif')
-
-    yaml_path = get_config(template_yaml, l0b_paths, ancillaries, dem_path)
-    template_yaml.unlink()  # consumed by the input lookups and the config build
-
-    reads: contextlib.AbstractContextManager[None] = contextlib.nullcontext()
-    if subset:
-        runconfig = yaml.safe_load(yaml_path.read_text())
-        cfg = nisar_focus.load_config(str(yaml_path)).runconfig.groups
-        geometry = focus_geometry(cfg)
-
-        # 1. The tone-rank RFI blocks of the full-frame focus; the subset focus must tile the same pulses.
-        rfi_blocks = production_rfi_blocks(cfg, geometry, skeleton, polarizations)
-
-        # 2. Cut the output grid to the AOI: its zero-Doppler time span and slant-range span, snapped onto
-        #    the full-frame grid's multilook lattice so a subset GUNW matches a full-frame one. The lattice
-        #    uses the looks of the GUNW runconfig the GUNW workflow will pick for this frame.
-        l0b = decode_name(l0b_name, 'L0B')
-        # Frequency A bandwidth in MHz, from the mode the L0Bs share.
-        bandwidth_mhz = round(nisar_focus.get_bands(geometry.common_mode)['A'].width / 1e6)
-        gunw_runconfig = get_gunw_template(f'{l0b["track"]}_{l0b["direction"]}_{frame:03d}', bandwidth_mhz)
-        output_grid = output_grid_for_aoi(cfg, subset, geometry, gunw_runconfig)
-        runconfig['runconfig']['groups']['processing']['output_grid'].update(output_grid)
-        yaml_path.write_text(yaml.safe_dump(runconfig, sort_keys=False))
-        del geometry  # holds the frame DEM, not needed during the focus
-
-        # 3. Stream the pulses that grid needs into the skeleton, which the focus then reads as the L0B.
-        #    Planned on the focused channels only, as the focus plans; steps 1-2 keep production's channels.
-        with only_polarizations(polarizations):
-            windows = plan_pulses(nisar_focus.load_config(str(yaml_path)).runconfig.groups, skeleton, rfi_blocks)
-        with open_remote_l0b(l0b_granules[0]) as remote:
-            fill_pulses(skeleton, windows, remote)
-        reads = read_filled_pulses(skeleton, windows, rfi_blocks)
-
-    log.info(f'Running the isce3 focus workflow on the GPU, polarizations: {polarizations or "all"}')
-    with only_polarizations(polarizations), reads:
-        nisar_focus.focus(nisar_focus.load_config(str(yaml_path)), str(yaml_path))
-
-    output = Path('output/rslc.h5')
-    if not output.exists():
-        raise RuntimeError('The RSLC file was not written!')
-    # Name the product by the granule ID isce3 wrote into it (mode, polarization, and times filled in).
-    with h5py.File(output, 'r') as rslc:
-        band = next(iter(rslc['science']))
-        granule_id = rslc[f'science/{band}/identification/granuleId'][()].decode()
-    output = output.rename(f'{granule_id}.h5')
-    yaml_path = yaml_path.rename(f'{granule_id}.rc.yaml')
-
-    with zipfile.ZipFile(f'{granule_id}.zip', 'w', zipfile.ZIP_DEFLATED) as zip_ref:
-        zip_ref.write(str(output))
-        zip_ref.write(str(yaml_path))
-    return f'{granule_id}.zip'
+        # Name the product by the granule ID isce3 wrote into it (mode, polarization, and times filled in).
+        with h5py.File(output, 'r') as rslc:
+            band = next(iter(rslc['science']))
+            granule_id = rslc[f'science/{band}/identification/granuleId'][()].decode()
+        output = output.rename(f'{granule_id}.h5')
+        yaml_path = yaml_path.rename(f'{granule_id}.rc.yaml')
+        with zipfile.ZipFile(f'{granule_id}.zip', 'w', zipfile.ZIP_DEFLATED) as zip_ref:
+            zip_ref.write(str(output))
+            zip_ref.write(str(yaml_path))
+    return run_dir / f'{granule_id}.zip'
 
 
 def main() -> None:

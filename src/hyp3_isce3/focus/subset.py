@@ -30,7 +30,7 @@ import numpy as np
 from nisar.products.readers.Raw import open_rrsd
 from nisar.workflows import focus as nisar_focus
 
-from hyp3_isce3.crop_rslc import _snap_to_grid, get_multilook_looks, solve_aoi_corners
+from hyp3_isce3.grid import get_multilook_looks, snap_to_grid, solve_aoi_corners
 
 
 log = logging.getLogger(__name__)
@@ -206,10 +206,10 @@ def snap_to_full_frame(
         (r_hi - grid.starting_range) / grid.range_pixel_spacing,
     )
     snapped = (
-        _snap_to_grid(lines[0], az_block),
-        _snap_to_grid(lines[1], az_block, expand_up=True),
-        _snap_to_grid(samples[0], rg_block),
-        _snap_to_grid(samples[1], rg_block, expand_up=True),
+        snap_to_grid(lines[0], az_block),
+        snap_to_grid(lines[1], az_block, expand_up=True),
+        snap_to_grid(samples[0], rg_block),
+        snap_to_grid(samples[1], rg_block, expand_up=True),
     )
     i_lo, i_hi = max(0, snapped[0]), min(grid.length, snapped[1])
     j_lo, j_hi = max(0, snapped[2]), min(grid.width, snapped[3])
@@ -227,7 +227,7 @@ def snap_to_full_frame(
 
 
 def output_grid_for_aoi(
-    cfg: nisar_focus.Struct, subset: list[float], geometry: FocusGeometry, gunw_yaml: Path
+    cfg: nisar_focus.Struct, subset: list[float], geometry: FocusGeometry, gunw_runconfig: dict
 ) -> OutputGrid:
     """Map an AOI onto the focus output grid: its zero-Doppler time and slant-range spans.
 
@@ -239,7 +239,7 @@ def output_grid_for_aoi(
         cfg: The loaded runconfig's groups, naming the skeleton and carrying the frame's output grid.
         subset: AOI bounding box [LON_MIN, LAT_MIN, LON_MAX, LAT_MAX] in WGS84 degrees.
         geometry: focus_geometry(cfg).
-        gunw_yaml: The GUNW runconfig the GUNW workflow will use on this frame (process.get_template_yaml), whose
+        gunw_runconfig: The GUNW runconfig the GUNW workflow will use on this frame (gunw.runconfig.get_gunw_template), whose
             looks set the lattice; production frames differ in range looks by mode.
 
     Returns:
@@ -250,7 +250,7 @@ def output_grid_for_aoi(
 
     # Blocks: the lcm of the GUNW looks on every band, in this grid's lines and samples. Frequency B's
     # samples are every rskip-th of the reference band's, so its range looks count rskip samples each.
-    az_step, rg_step, rg_looks_b = get_multilook_looks(gunw_yaml)
+    az_step, rg_step, rg_looks_b = get_multilook_looks(gunw_runconfig)
     dr = grid.range_pixel_spacing
     rskips = [int(np.round(spacing / dr)) for spacing in geometry.range_spacings.values()]
     rg_block = math.lcm(rg_step, *(rg_looks_b * rskip for rskip in rskips if rskip > 1))
