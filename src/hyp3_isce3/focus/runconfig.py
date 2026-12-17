@@ -7,7 +7,7 @@ import asf_search as asf
 import yaml
 
 import hyp3_isce3
-from hyp3_isce3.focus.ancillary import get_frame_polygon
+from hyp3_isce3.focus.inputs import get_frame_polygon
 from hyp3_isce3.names import decode_name
 from hyp3_isce3.search import search_nisar
 
