@@ -18,11 +18,15 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A GUNW from a 5 MHz frequency A is named with mode `0500` (as `4000` for 40 MHz). isce3 has no mode code for 5 MHz and wrote `nan` there.
 - isce3 is installed from conda-forge (pinned to 0.25.23) instead of being built from source at a pinned commit (0.25.17 plus a version bump), which removes the compile from the Docker build and from `pixi install`, along with the packages only that compile needed (eigen, gtest, fftw, pybind11, pkgconfig). Products follow isce3 0.25.23: product specification 1.6.0, per-polarization `validDataMask` layers, and updated mask values.
 - With `--subset`, the reference and secondary scenes are staged in parallel processes, the RSLC crops start as soon as the skeletons, DEM and runconfig exist, and the crops hold only the polarizations the runconfig processes.
+- `process.py` is split into smaller modules. The GUNW workflow is now in `hyp3_isce3.gunw`, next to `hyp3_isce3.focus`, and the code they share is in `inputs.py`, `grid.py` and `names.py`. Functions that download an input are named `get_*`.
 
 ### Fixed
+- A `--subset` without exactly four numbers now gives a usage error instead of a traceback.
 - Production runconfigs written by isce3 0.25.16 give the unwrap `mask_type` as a single value; it is wrapped in a list, as the pinned isce3's schema requires.
 - A GUNW pair whose frequency A has no HH layer (e.g. `SVSH` or `DVDV` acquisitions) no longer fails with "Requested polarization HH not found" ([#46](https://github.com/ASFHyP3/hyp3-isce3/issues/46)). The runconfig template's frequency A polarization list, which is another pair's, is replaced by every frequency A polarization both RSLCs hold. A dual-pol pair therefore now yields a GUNW with both polarizations (e.g. HH and HV) where it gave HH only. A pair with no frequency A polarization in common is rejected before any cropping.
-- `process.download_yaml(keyword)` is now `process.get_template_yaml(frame, bandwidth_mhz)`: it copies a shipped fallback runconfig when there is no production one to download, and it needs the frequency A bandwidth to choose either.
+- `process.download_yaml(keyword)` is now `gunw.runconfig.get_gunw_template(frame, bandwidth_mhz)` and returns the runconfig instead of a file path.
+- The runconfig template now comes from the newest release of a frame's production GUNWs, searching the provisional, beta and final collections. The ranking is adapted from [hyp3-nisar-cv](https://github.com/ASFHyP3/hyp3-nisar-cv) by @asjohnston-asf and @sb85.
+- `focus_l0b` no longer crashes at startup in the GPU image, which lacks packages only the GUNW workflow needs. A new CI job checks this.
 - The runconfig template is now chosen by frame and frequency A bandwidth. A frame can hold production GUNWs of several bandwidths, and the first one found was used whatever its mode, giving e.g. a 20 MHz pair the 40 MHz multilook looks.
 
 ## [0.5.0]
