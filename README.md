@@ -23,6 +23,20 @@ python -m hyp3_isce3 \
   --subset 40.55 13.46 40.78 13.65
 ```
 
+A run uses the settings of the frame's production runconfig. A few of them can be changed with `--runconfig-overrides`, as a list of `KEY=VALUE` (no spaces inside an item):
+
+| Key | Values | Effect |
+|---|---|---|
+| `processing.rubbersheet.polyfitting.enabled` | `true`, `false` | `false` rubbersheets with the interpolated dense offsets; `true` fits a polynomial to them |
+
+```
+python -m hyp3_isce3 \
+  NISAR_L1_PR_RSLC_005_172_A_008_2005_DHDH_A_20251122T024618_20251122T024652_X05007_N_F_J_001 \
+  NISAR_L1_PR_RSLC_006_172_A_008_2005_DHDH_A_20251204T024618_20251204T024653_X05007_N_F_J_001 \
+  --subset 40.55 13.46 40.78 13.65 \
+  --runconfig-overrides processing.rubbersheet.polyfitting.enabled=false
+```
+
 ### Focusing an L0B
 
 `++process focus_l0b` focuses one frame of a NISAR L0B into an RSLC on a GPU. With `--subset`, only the
