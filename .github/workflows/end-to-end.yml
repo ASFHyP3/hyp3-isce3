@@ -7,6 +7,9 @@ on:
   schedule:
     - cron: '0 14 * * 1'
   workflow_dispatch:
+  # Temporary: run on this branch to measure the runner. Remove before merging.
+  push:
+    branches: [hoppinen-integration-tests]
 
 jobs:
   end-to-end:
@@ -51,4 +54,5 @@ jobs:
 
       # -s prints the random pair and its seed in the log.
       # The runner has no GPU, so the focus tests use isce3's CPU path.
-      - run: pixi run -e py312 tests -s -m ${{ matrix.marker }} -k ${{ matrix.workflow }}
+      # time -v prints the wall time and peak memory at the end of the log.
+      - run: /usr/bin/time -v pixi run -e py312 tests -s -m ${{ matrix.marker }} -k ${{ matrix.workflow }}
