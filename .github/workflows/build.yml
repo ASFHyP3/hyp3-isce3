@@ -27,7 +27,8 @@ jobs:
 
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
-          activate-environment: true
+          environments: version
+          activate-environment: version
 
       - name: set outputs
         id: set_outputs
