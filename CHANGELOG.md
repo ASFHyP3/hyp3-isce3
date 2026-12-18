@@ -9,6 +9,8 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [0.6.0]
 
 ### Added
+- `++process focus_l0b` takes `--gpu false` to focus on the CPU, for machines without a GPU. The default is still the GPU.
+- End-to-end tests of the GUNW workflow in `tests/test_end_to_end.py`, skipped by default and run weekly by the `End-to-end tests` workflow: the README Erta Ale pair downloaded from ASF (`pytest -m asf`), the same pair from inputs stored in S3 and compared with a saved product (`-m stored`), and a random recent RSLC pair (`-m weekly`).
 - A weekly `Update isce3` GitHub workflow opens a pull request when conda-forge has a newer isce3 release built for every supported platform and Python version.
 - Before cropping or processing, both RSLCs are checked for the polarizations the runconfig processes, including any the ionosphere correction lists for itself. A pair may now differ in polarization mode (e.g. a dual-pol production RSLC with an HH-only refocus) as long as both hold every processed polarization.
 

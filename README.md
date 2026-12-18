@@ -35,6 +35,8 @@ python -m hyp3_isce3 ++process focus_l0b \
   --frame 72 --subset -115.3 32.3 -115.1 32.5
 ```
 
+`--gpu false` focuses on the CPU instead, which is much slower and meant for machines without a GPU.
+
 ### Earthdata Login Credentials
 
 The user must provide their Earthdata Login credentials in order to download input data.

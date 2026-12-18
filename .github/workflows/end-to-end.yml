@@ -1,0 +1,54 @@
+name: End-to-end tests
+
+# Slow GUNW and focus runs on real data, see tests/test_end_to_end.py. They run weekly and on demand, not on pull
+# requests: they need logins, and the ones that download from ASF fail whenever ASF is down.
+
+on:
+  schedule:
+    - cron: '0 14 * * 1'
+  workflow_dispatch:
+
+jobs:
+  end-to-end:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # asf: the README example from ASF. stored: the same from S3. weekly: a random recent one from ASF.
+        marker: [asf, stored, weekly]
+        workflow: [gunw, focus]
+        exclude:
+          # The focus has no stored inputs yet.
+          - marker: stored
+            workflow: focus
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          environments: py312
+
+      - name: Write the Earthdata login for the downloads
+        if: matrix.marker != 'stored'
+        env:
+          EARTHDATA_USERNAME: ${{ secrets.EARTHDATA_USERNAME }}
+          EARTHDATA_PASSWORD: ${{ secrets.EARTHDATA_PASSWORD }}
+        run: |
+          echo "machine urs.earthdata.nasa.gov login $EARTHDATA_USERNAME password $EARTHDATA_PASSWORD" > ~/.netrc
+          chmod 600 ~/.netrc
+
+      - name: Sign in to AWS to read the stored inputs
+        if: matrix.marker == 'stored'
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.TEST_DATA_ROLE_ARN }}
+          aws-region: us-west-2
+
+      # -s prints the random pair and its seed in the log.
+      # The runner has no GPU, so the focus tests use isce3's CPU path.
+      - run: pixi run -e py312 tests -s -m ${{ matrix.marker }} -k ${{ matrix.workflow }}
