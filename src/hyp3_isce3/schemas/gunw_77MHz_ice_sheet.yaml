@@ -1,0 +1,274 @@
+# Fallback GUNW runconfig for a 77 MHz frequency A, ice sheets.
+#
+# Used when:
+#   no production GUNW of this bandwidth exists on the requested frame, and its science target is ice sheets
+#
+# Source:
+#   production runconfig of NISAR_L2_PR_GUNW_032_098_D_054_035_7700_SH_20261007T000056_20261007T000101_20261112T000057_20261112T000102_P05036_N_P_J_001
+#   which production built from s3://nisar-static-repo/LSAR_PARAMETER_SET/05036/INSAR/NISAR_ParameterSet_INSAR_20000101_ice_sheets_cpu_80_00_v0.1.yaml
+#
+# Changed from the source:
+#   geocode and radar_grid_cubes output_epsg and corners blanked (they are frame-specific)
+#
+# L0B radar modes of this bandwidth (the number after the direction in an L0B name; every L0B in CMR on 2026-12-17):
+#   77 MHz, HH: 150, 164, 220, 246
+runconfig:
+    name: NISAR_INSAR_RUNCONFIG
+    groups:
+        pge_name_group:
+            pge_name: INSAR_L_PGE
+        input_file_group:
+            reference_rslc_file:
+                /data/work/jobs/2026/11/22/02/37/SCIFLO_INSAR__release-r05.03.5-network_pair_035_098_054_partial_individual_L_80_SH_00_NA_3_state-config-20261121T061620.460568Z/NISAR_L1_PR_RSLC_032_098_D_054_7700_SHNA_A_20261007T000056_20261007T000101_P05023_N_P_J_001.h5
+            secondary_rslc_file:
+                /data/work/jobs/2026/11/22/02/37/SCIFLO_INSAR__release-r05.03.5-network_pair_035_098_054_partial_individual_L_80_SH_00_NA_3_state-config-20261121T061620.460568Z/NISAR_L1_PR_RSLC_035_098_D_054_7700_SHNA_A_20261112T000057_20261112T000102_P05036_N_P_J_001.h5
+            qa_rifg_input_file: output/RIFG_product.h5
+            qa_runw_input_file: output/RUNW_product.h5
+            qa_gunw_input_file: output/GUNW_product.h5
+        dynamic_ancillary_file_group:
+            dem_file:
+                /data/work/jobs/2026/11/22/02/37/SCIFLO_INSAR__release-r05.03.5-network_pair_035_098_054_partial_individual_L_80_SH_00_NA_3_state-config-20261121T061620.460568Z/dem.vrt
+            dem_file_description: Modified Copernicus Digital Elevation Model
+                for the NASA-ISRO NISAR mission, version 1.3, based on the
+                Copernicus DEM 30-m (2023_1), referenced to the WGS 84 ellipsoid
+                and provided in geographic coordinates (EPSG:4326). This digital
+                elevation model (DEM) was prepared at the Jet Propulsion
+                Laboratory, California Institute of Technology, under contract
+                with the National Aeronautics and Space Administration, using
+                the Copernicus DEM 30-m COP-DEM_GLO-30-DGED/2023_1 model
+                provided by the European Space Agency (ESA). The Copernicus DEM
+                30-m was produced using Copernicus WorldDEM-30  DLR e.V.
+                2010-2014 and  Airbus Defence and Space GmbH 2014-2018 provided
+                under COPERNICUS by the European Union and ESA; all rights
+                reserved. The organizations in charge of the NISAR mission or
+                the Copernicus programme by law or by delegation do not incur
+                any liability for any use of the Copernicus WorldDEM-30. Users,
+                including those who redistribute, adapt, modify, or combine the
+                data contained in this DEM, must comply with the terms of the
+                Copernicus DEM 30-m License Agreement. For additional
+                information, please refer to https://doi.org/10.5067/NIDEM-1 and
+                https://doi.org/10.5270/ESA-c5d3d65.
+            water_mask_file:
+                /data/work/jobs/2026/11/22/02/37/SCIFLO_INSAR__release-r05.03.5-network_pair_035_098_054_partial_individual_L_80_SH_00_NA_3_state-config-20261121T061620.460568Z/WATERMASK.vrt
+            water_mask_file_description: 'Water Mask for the NASA-ISRO NISAR mission
+                version 0.5, derived through analysis and processing of multiple input
+                datasets, referenced to the WGS84 ellipsoid. Water mask derived at
+                the Jet Propulsion Laboratory, California Institute of Technology,
+                under contract with NASA, using multiple open datasets: JRC Global
+                Surface Water v1.3 (Pekel et al 2016, Nature 540, 418-422,  EC JRC/Google);
+                ESA WorldCover 10 m 2020 ( ESA WorldCover project 2020 / Contains
+                modified Copernicus Sentinel data (2020) processed by ESA WorldCover
+                consortium); OpenStreetMap Water Polygons ( OpenStreetMap contributors,
+                ODbL 1.0); MEaSUREs GIMP Mask v1 (Howat 2017, doi:10.5067/B8X58MQBFUPA;
+                Howat et al 2014). All trademarks and rights remain with their respective
+                owners; NISAR mission organizations assume no liability for use of
+                this product.'
+            orbit_files:
+                reference_orbit_file:
+                secondary_orbit_file:
+            troposphere_weather_model_files:
+        # ECMWF locations: reference: s3://nisar-ecmwf/preprocessed/20261007/A2A3/, secondary: s3://nisar-ecmwf/preprocessed/20261112/A2A3/
+                reference_troposphere_file:
+                    /data/work/jobs/2026/11/22/02/37/SCIFLO_INSAR__release-r05.03.5-network_pair_035_098_054_partial_individual_L_80_SH_00_NA_3_state-config-20261121T061620.460568Z/ECMWF_TROP_202610070000_202610070000_1.nc
+                secondary_troposphere_file:
+                    /data/work/jobs/2026/11/22/02/37/SCIFLO_INSAR__release-r05.03.5-network_pair_035_098_054_partial_individual_L_80_SH_00_NA_3_state-config-20261121T061620.460568Z/ECMWF_TROP_202611120000_202611120000_1.nc
+            tec_file:
+                /data/work/jobs/2026/11/22/02/37/SCIFLO_INSAR__release-r05.03.5-network_pair_035_098_054_partial_individual_L_80_SH_00_NA_3_state-config-20261121T061620.460568Z/NISAR_ANC_TEC_20261008T211835_20261006T230002_20261007T235952_s015.json
+        primary_executable:
+            product_type: RIFG_RUNW_GUNW
+            product_version:
+                rifg_version: 1.0.20
+                roff_version: 1.0.20
+                runw_version: 1.0.20
+                goff_version: 1.0.20
+                gunw_version: 1.0.20
+            product_doi:
+                rifg_doi: 10.5067/NIL1RIFG-V1
+                roff_doi: 10.5067/NIL1ROFF-V1
+                runw_doi: 10.5067/NIL1RUNW-V1
+                goff_doi: 10.5067/NIL2GOFF-V1
+                gunw_doi: 10.5067/NIL2GUNW-V1
+            composite_release_id: P05036
+            processing_type: PR
+            product_accuracy: N
+            urgent_request_id:
+            processing_center: J
+            static_layers_data_access:
+                https://nisar-services.earthdata.nasa.gov/redirect/NISAR_L2_STATIC/{granule_id}.h5
+            partial_granule_id:
+                NISAR_{Level}_PR_{ProductType}_032_098_D_054_035_{MODE}_{PO}_{RefStartDateTime}_{RefEndDateTime}_{SecStartDateTime}_{SecEndDateTime}_P05036_N_P_J_001
+        product_path_group:
+            product_path: output
+            scratch_path: scratch
+            sas_output_file: output/product.h5
+            product_counter: 1
+            qa_output_dir: qa_insar
+        debug_level_group:
+            debug_switch: false
+        processing:
+      #s3://nisar-static-repo/LSAR_PARAMETER_SET/05036/INSAR/NISAR_ParameterSet_INSAR_20000101_ice_sheets_cpu_80_00_v0.1.yaml was used to generate this runconfig.
+      #s3://nisar-static-repo/PRODUCT_VERSION/NISAR_ProductVersion_20261116_v1.0.31.yaml is the location of the product version file.
+            input_subset:
+                list_of_frequencies:
+                    A: [HH]
+            dem_download:
+                source:
+                top_left:
+                    x:
+                    y:
+                bottom_right:
+                    x:
+                    y:
+            geocode:
+                output_epsg:
+                top_left:
+                    y_abs:
+                    x_abs:
+                bottom_right:
+                    y_abs:
+                    x_abs:
+                output_posting:
+                    A:
+                        x_posting: 80
+                        y_posting: 80
+                wrapped_interferogram:
+                    interp_method: BILINEAR
+                    output_posting:
+                        A:
+                            x_posting: 20
+                            y_posting: 20
+            radar_grid_cubes:
+                output_epsg:
+                output_posting:
+                    x_posting:
+                    y_posting:
+                top_left:
+                    y_abs:
+                    x_abs:
+                bottom_right:
+                    y_abs:
+                    x_abs:
+            troposphere_delay:
+                enabled: true
+                package: raider
+                weather_model_type: HRES
+                delay_direction: line_of_sight_mapping
+                enable_wet_product: true
+                enable_hydrostatic_product: true
+                enable_comb_product: false
+            ionosphere_phase_correction:
+                enabled: true
+                lines_per_block: 8000
+                spectral_diversity: main_diff_low_high_subband
+                dispersive_filter:
+                    filter_mask_type:
+                    - coherence
+                    - subswath_mask
+                    filter_coherence_threshold: 0.2
+                    kernel_range: 67
+                    kernel_azimuth: 67
+                    sigma_range: 22
+                    sigma_azimuth: 22
+                    unwrap_correction: false
+                    filling_guide_median_size: 3
+                    filling_outlier_threshold: 3.5
+                    filling_outlier_min_scale: 0.0
+                    filling_outlier_mad_scale_factor: 1.4826
+                qfsp_correction:
+                    enabled: true
+                    background_order: 2
+                    template_smooth_win: 3
+                    inner_shrink: 2
+                    outer_feather: 10
+                    background_crit_value: 5.0
+                    background_max_iterations: 50
+                    background_max_samples: 20000
+                    background_minimum_quality: 0.05
+                    debug_flag: false
+            dense_offsets:
+                enabled: true
+                window_range: 196
+                window_azimuth: 128
+                half_search_range: 32
+                half_search_azimuth: 16
+                skip_range: 150
+                skip_azimuth: 75
+                correlation_surface_oversampling_factor: 16
+                deramping_method: complex
+            offsets_product:
+                enabled: false
+            rubbersheet:
+                enabled: true
+                threshold: 3
+                interpolation_method: idw
+                subswath_mask_apply_enabled: true
+                mask_refine_min_neighbors: 0
+                azimuth_offset_filter:
+                    offsets_filter: mean
+                    kernel_size: 31
+                fill_smoothed:
+                    iterations: 15
+                    kernel_size: 13
+                idw_interpolation:
+                    power: 2
+                    number: 100
+                    radius: 200
+                polyfitting:
+                    enabled: false
+                    degree: 2
+                    critical_value: 0.1
+                    samples_along_range: 200
+                    samples_along_azimuth: 200
+            fine_resample:
+                enabled: true
+            crossmul:
+                range_looks: 10
+                azimuth_looks: 6
+            phase_unwrap:
+                range_looks: 26
+                azimuth_looks: 16
+                preprocess_wrapped_phase:
+                    enabled: true
+                    mask:
+                        mask_type:
+                        - subswath_mask
+                algorithm: snaphu
+                snaphu:
+                    min_conncomp_frac: 0.0001
+                bridge:
+                    enabled: true
+            tec_correction:
+                ignore_invalid_topside_tec: true
+                polyfit_tec_profile: true
+                num_sigma: 1.5
+        worker:
+            internet_access: false
+            gpu_enabled: false
+            intermediate_files_removal_enabled: true
+        logging:
+            path: scratch/insar.log
+            write_mode: w
+        qa:
+            rifg:
+                qa_reports:
+                    browse:
+                        output_browse_latlon: true
+            runw:
+                qa_reports:
+                    browse:
+                        output_browse_latlon: true
+                        rewrap: 2
+            gunw:
+                qa_reports:
+                    browse:
+                        output_browse_latlon: true
+                        rewrap: 2
+            roff:
+                qa_reports:
+                    browse:
+                        output_browse_latlon: true
+            goff:
+                qa_reports:
+                    browse:
+                        output_browse_latlon: true
+

@@ -40,17 +40,17 @@ def test_get_config_production_template(tmp_path):
     assert anc['dem_file'] == 'dem.tif'
     assert all(anc[k] == v for k, v in ANCILLARIES.items())
     assert 'corner_reflector_file' not in anc
-    assert anc['dem_file_description'].startswith('Digital Elevation Model')
+    assert anc['dem_file_description'].startswith('Modified Copernicus Digital Elevation Model')
     assert groups['product_path_group']['sas_output_file'] == 'output/rslc.h5'
 
     exe = groups['primary_executable']
     assert (exe['processing_type'], exe['processing_center']) == ('OD', 'A')
     assert exe['partial_granule_id'] == (
-        'NISAR_L1_OD_RSLC_032_128_D_076_{MODE}_{POLE}_A_{StartDateTime}_{EndDateTime}_P05023_N_{C}_A_001'
+        'NISAR_L1_OD_RSLC_033_139_A_024_{MODE}_{POLE}_A_{StartDateTime}_{EndDateTime}_P05036_N_{C}_A_001'
     )
     assert groups['worker']['gpu_enabled'] is True
     assert groups['processing']['output_grid']['start_time'] == '2026-10-09T02:10:32Z'
-    assert groups['geometry']['frame_number'] == 76
+    assert groups['geometry']['frame_number'] == 24
 
 
 def test_get_template_fallback(monkeypatch):
