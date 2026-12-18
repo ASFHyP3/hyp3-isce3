@@ -576,7 +576,7 @@ def test_geocode_subset_box_epsg_mismatch():
 
 def test_geocode_subset_box_fallback_runconfig():
     # The shipped fallback runconfig has a blank output_epsg, so the box is reprojected but not snapped.
-    fallback = Path(crop_mod.__file__).parent / 'schemas' / 'gunw_fallback_40.yaml'
+    fallback = Path(crop_mod.__file__).parent / 'schemas' / 'gunw_40MHz_solid_earth.yaml'
     aoi = [40.55, 13.46, 40.78, 13.65]
     box = geocode_subset_box(aoi, 32637, yaml.safe_load(fallback.read_text()))
     transformer = Transformer.from_crs('EPSG:4326', 'EPSG:32637', always_xy=True)
