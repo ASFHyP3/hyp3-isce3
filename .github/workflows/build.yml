@@ -98,6 +98,11 @@ jobs:
           cache-to: type=gha,mode=max,scope=build-project-deps-${{ matrix.runner }}
           outputs: type=image,push-by-digest=true,name-canonical=true,push=${{ ! github.event.pull_request.head.repo.fork }}
 
+      # Printing the help loads the whole GUNW workflow, so this fails if the image cannot start or import it.
+      - name: Start the image
+        if: ${{ ! github.event.pull_request.head.repo.fork }}
+        run: docker run --rm ghcr.io/${{ needs.version-info.outputs.repo }}@${{ steps.build.outputs.digest }} ++process gunw -h
+
       - name: Export digest
         run: |
           mkdir -p ${{ runner.temp }}/digests
