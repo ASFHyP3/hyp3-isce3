@@ -32,15 +32,18 @@ WORKDIR /hyp3-isce3/
 COPY --chown=1000:1000 pyproject.toml pixi.lock ./
 
 
-RUN pixi install --locked && \
-  pixi shell-hook -s bash >> /home/ubuntu/.profile
+# Install the locked dependencies before the source is copied, so this layer is cached until they change.
+# hyp3_isce3 itself is skipped here: it is an editable install of the source, which is not copied yet.
+RUN pixi install --frozen -e production --skip hyp3-isce3 && \
+  pixi shell-hook --frozen --no-install -e production -s bash >> /home/ubuntu/.profile
 
-# snaphu builds from source; keep it on its own layer so it is cached
-RUN pixi run install-snaphu
+# conda-forge has no snaphu for linux-aarch64, so build it from source there, on its own cached layer.
+RUN if [ "$(uname -m)" = "aarch64" ]; then pixi run --frozen --no-install -e production install-snaphu; fi
 
 COPY --chown=1000:1000 . .
 
-RUN pixi run install-editable
+# Check the lock file against pyproject.toml and install hyp3_isce3.
+RUN pixi install --locked -e production
 
 
 WORKDIR /home/ubuntu/
