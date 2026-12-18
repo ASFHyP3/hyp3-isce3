@@ -6,8 +6,10 @@ name: GUNW end-to-end test
 on:
   pull_request:
     paths:
-      - src/hyp3_isce3/**
-      - '!src/hyp3_isce3/focus/**'
+      - src/hyp3_isce3/gunw/**
+      # GUNW-only code that lives outside gunw/.
+      - src/hyp3_isce3/crop_rslc.py
+      - src/hyp3_isce3/schemas/gunw_fallback_*.yaml
       - tests/test_end_to_end.py
       - .github/workflows/gunw-end-to-end.yml
 
