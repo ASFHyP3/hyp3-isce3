@@ -1,43 +1,26 @@
-"""Find the L0B inputs and the runconfig template for focusing one frame."""
+"""Find and download the inputs of a focus run: the L0B and its orbit, pointing and calibration files."""
 
 import logging
-import shutil
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
-import asf_search as asf
 import earthaccess
+import geopandas as gpd
 import shapely
-import yaml
 
-import hyp3_isce3
-from hyp3_isce3.focus.ancillary import get_frame_polygon
 from hyp3_isce3.search import search_nisar
 
 
 log = logging.getLogger(__name__)
 
-
-def decode_l0b_name(name: str) -> dict:
-    """Decode a NISAR L0B granule name (or file path) into its relevant fields.
-
-    e.g. NISAR_L0_PR_RRSD_032_128_D_161S_20261009T021028_20261009T021116_P05023_F_J_001
-
-    Args:
-        name: L0B granule name, optionally with a directory/extension (e.g. a downloaded .h5).
-
-    Returns:
-        The fields the focus workflow uses, keyed by name.
-    """
-    parts = Path(name).stem.split('_')
-    return {
-        'cycle': parts[4],
-        'track': parts[5],
-        'direction': parts[6],  # ascending/descending flag
-        'start_time': datetime.strptime(parts[8], '%Y%m%dT%H%M%S').replace(tzinfo=UTC),
-        'end_time': datetime.strptime(parts[9], '%Y%m%dT%H%M%S').replace(tzinfo=UTC),
-        'crid': parts[10],  # composite release ID
-    }
+# CMR collection holding each ancillary runconfig field, for files the runconfig names.
+ANCILLARY_COLLECTIONS = {
+    'orbit': 'NISAR_OE',
+    'pointing': 'NISAR_RP',
+    'external_calibration': 'NISAR_ANC_AUX',
+    'internal_calibration': 'NISAR_ANC_AUX',
+    'antenna_pattern': 'NISAR_ANC_AUX',
+}
 
 
 def find_l0b(granule_name: str) -> earthaccess.DataGranule:
@@ -45,7 +28,7 @@ def find_l0b(granule_name: str) -> earthaccess.DataGranule:
     return search_nisar('L0B', 'RRSD', readable_granule_name=granule_name)[0]
 
 
-def download_l0b(granule: earthaccess.DataGranule) -> str:
+def get_l0b(granule: earthaccess.DataGranule) -> str:
     """Download an L0B granule and return the path of its raw-data .h5 (not the QA stats file)."""
     name = granule['umm']['GranuleUR']
     files = earthaccess.download([granule])
@@ -55,88 +38,90 @@ def download_l0b(granule: earthaccess.DataGranule) -> str:
     return str(h5_files[0])
 
 
-def l0b_footprint(granule: earthaccess.DataGranule) -> shapely.Polygon:
+def get_l0b_footprint(granule: earthaccess.DataGranule) -> shapely.Polygon:
     """Read an L0B granule's ground footprint from its CMR metadata."""
     geometry = granule['umm']['SpatialExtent']['HorizontalSpatialDomain']['Geometry']
     points = geometry['GPolygons'][0]['Boundary']['Points']
     return shapely.Polygon([(p['Longitude'], p['Latitude']) for p in points])
 
 
-def find_production_runconfig(l0b_name: str, frame: int) -> Path | None:
-    """Download the runconfig of the production RSLC focused from this L0B on this frame.
+def get_ancillary_by_name(short_name: str, filename: str) -> str:
+    """Download one ancillary file by its file name (the granule is named by the file's stem)."""
+    results = earthaccess.search_data(short_name=short_name, granule_name=Path(filename).stem)
+    files = [f for f in earthaccess.download(results) if Path(f).name == Path(filename).name]
+    if not files:
+        raise RuntimeError(f'{filename} not found in {short_name}')
+    return str(files[0])
+
+
+def get_newest_ancillary(short_name: str, prefix: str) -> str:
+    """Download the newest granule whose name starts with prefix; names end in a date and version, so sort works."""
+    results = earthaccess.search_data(short_name=short_name, granule_name=f'{prefix}*')
+    if not results:
+        raise RuntimeError(f'No {prefix}* granule found in {short_name}')
+    newest = max(results, key=lambda g: g['umm']['GranuleUR'])
+    log.info(f'Using {newest["umm"]["GranuleUR"]}')
+    return str(earthaccess.download([newest])[0])
+
+
+def get_ancillary_by_time(short_name: str, patterns: list[str], start: datetime, end: datetime) -> str:
+    """Download the newest file covering [start, end], trying patterns from most to least accurate."""
+    temporal = (start.strftime('%Y-%m-%d %H:%M:%S'), end.strftime('%Y-%m-%d %H:%M:%S'))
+    for pattern in patterns:
+        results = earthaccess.search_data(short_name=short_name, granule_name=pattern, temporal=temporal)
+        if results:
+            break
+    else:
+        raise RuntimeError(f'No {short_name} file matching {patterns} covers {temporal}')
+    files = sorted(earthaccess.download(results))
+    log.info(f'Using {Path(files[-1]).name}')
+    return str(files[-1])
+
+
+def get_named_ancillaries(ancillary_group: dict) -> dict:
+    """Download the ancillary files a production runconfig names, so the focus matches production.
 
     Args:
-        l0b_name: Name of the L0B granule.
-        frame: Frame number.
+        ancillary_group: The runconfig's dynamic_ancillary_file_group.
 
     Returns:
-        Path of the downloaded runconfig, or None if no production RSLC on the frame used this L0B.
+        Local path of each ancillary file, keyed by runconfig field; fields the runconfig leaves blank stay None.
     """
-    l0b = decode_l0b_name(l0b_name)
-    pattern = f'NISAR_L1_*_RSLC_{l0b["cycle"]}_{l0b["track"]}_{l0b["direction"]}_{frame:03d}_*'
-    try:
-        results = search_nisar('L1', 'RSLC', granule_name=pattern)
-    except ValueError:
-        return None
-
-    for granule in results:
-        rslc_name = granule['umm']['GranuleUR']
-        yaml_url = asf.granule_search(rslc_name).find_urls(pattern=r'\.rc\.yaml')[0]
-        template = Path('temp.yaml')
-        # asf_search skips the download if the file exists, so clear any leftover from a crashed run.
-        template.unlink(missing_ok=True)
-        asf.download_url(url=yaml_url, path='./', filename=template.name)
-        # An RSLC frame can span two L0Bs; keep this runconfig only if the requested L0B is among its inputs.
-        groups = yaml.safe_load(template.read_text())['runconfig']['groups']
-        inputs = [Path(p).stem for p in groups['input_file_group']['input_file_path']]
-        if l0b_name in inputs:
-            log.info(f'Using the production runconfig of {rslc_name}')
-            return template
-        template.unlink()
-    return None
+    paths = {}
+    for field, short_name in ANCILLARY_COLLECTIONS.items():
+        filename = ancillary_group.get(field)
+        paths[field] = get_ancillary_by_name(short_name, Path(filename).name) if filename else None
+    return paths
 
 
-def get_template(l0b_name: str, frame: int) -> tuple[Path, bool]:
-    """Get the runconfig template: production if one exists for this L0B and frame, else the fallback.
-
-    The fallback focuses the whole L0B (its output_grid times are blank), so its frame-specific
-    geometry and granule ID are filled in here from the L0B name and the track-frame database.
+def get_latest_ancillaries(start: datetime, end: datetime) -> dict:
+    """Pick ancillary files for an L0B with no production runconfig: by time, and newest calibration.
 
     Args:
-        l0b_name: Name of the L0B granule.
-        frame: Frame number.
+        start: L0B start time.
+        end: L0B end time.
 
     Returns:
-        template: Path of the runconfig template (temp.yaml).
-        is_production: Whether the template came from a production RSLC.
+        Local path of each ancillary file, keyed by runconfig field.
     """
-    template = find_production_runconfig(l0b_name, frame)
-    if template is not None:
-        return template, True
+    return {
+        # Most to least accurate: precise, medium, near-real-time, then forecast orbit ephemeris.
+        'orbit': get_ancillary_by_time('NISAR_OE', ['*POE*', '*MOE*', '*NOE*', '*FOE*'], start, end),
+        # L-band radar pointing, most to least accurate: precise, near-real-time, then forecast.
+        'pointing': get_ancillary_by_time(
+            'NISAR_RP', ['NISAR_ANC_L_PR_PRP*', 'NISAR_ANC_L_PR_NRP*', 'NISAR_ANC_L_PR_FRP*'], start, end
+        ),
+        'external_calibration': get_newest_ancillary('NISAR_ANC_AUX', 'NISAR_LSAR_EXT_CAL_'),
+        'internal_calibration': get_newest_ancillary('NISAR_ANC_AUX', 'NISAR_LSAR_INT_CAL_'),
+        'antenna_pattern': get_newest_ancillary('NISAR_ANC_AUX', 'NISAR_ANTPAT_'),
+    }
 
-    log.warning(f'No production RSLC found from {l0b_name} on frame {frame}; focusing the whole L0B.')
-    fallback = Path(hyp3_isce3.__file__).parent / 'schemas' / 'rslc_fallback.yaml'
-    template = Path(shutil.copy(fallback, 'temp.yaml'))
 
-    l0b = decode_l0b_name(l0b_name)
-    runconfig = yaml.safe_load(template.read_text())
-    groups = runconfig['runconfig']['groups']
-    groups['geometry'].update(
-        {
-            'relative_orbit_number': int(l0b['track']),
-            'frame_number': frame,
-            'cycle_number': int(l0b['cycle']),
-            'orbit_direction': 'Ascending' if l0b['direction'] == 'A' else 'Descending',
-            'track_frame_polygon': get_frame_polygon(int(l0b['track']), frame),
-        }
-    )
-    # Same layout as a production RSLC ID; isce3 fills the {...} tokens.
-    groups['primary_executable']['composite_release_id'] = l0b['crid']
-    groups['primary_executable']['partial_granule_id'] = (
-        f'NISAR_L1_OD_RSLC_{l0b["cycle"]}_{l0b["track"]}_{l0b["direction"]}_{frame:03d}_{{MODE}}_{{POLE}}_A_'
-        f'{{StartDateTime}}_{{EndDateTime}}_{l0b["crid"]}_N_{{C}}_A_001'
-    )
-    # The L0B input stays in the template so the caller reads it the same way as a production one.
-    groups['input_file_group']['input_file_path'] = [f'{l0b_name}.h5']
-    template.write_text(yaml.safe_dump(runconfig, sort_keys=False))
-    return template, False
+def get_frame_polygon(track: int, frame: int) -> str:
+    """Read a frame's polygon from the newest NISAR track-frame database, as GeoJSON."""
+    gpkg = get_newest_ancillary('NISAR_ANC_AUX', 'NISAR_TrackFrame_L_')
+    frames = gpd.read_file(gpkg)
+    match = frames[(frames.track == track) & (frames.frame == frame)]
+    if match.empty:
+        raise ValueError(f'Track {track} frame {frame} not in {Path(gpkg).name}')
+    return shapely.to_geojson(match.geometry.iloc[0])
