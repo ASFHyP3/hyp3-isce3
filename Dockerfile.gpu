@@ -1,4 +1,4 @@
-FROM ghcr.io/prefix-dev/pixi:0.81.0
+FROM ghcr.io/prefix-dev/pixi:latest
 
 # For opencontainers label definitions, see:
 #    https://github.com/opencontainers/image-spec/blob/master/annotations.md
