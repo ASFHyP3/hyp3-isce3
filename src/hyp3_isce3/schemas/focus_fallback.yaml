@@ -1,7 +1,14 @@
-# Fallback RSLC runconfig, used only when no production RSLC was focused from the requested L0B on the requested frame.
-# Copied from the production runconfig of NISAR_L1_PR_RSLC_032_128_D_076_0005_NADV_A_20261009T021032_20261009T021039_P05023_N_P_J_001
-# with the output_grid start_time and end_time blanked (they are frame-specific), so the whole L0B is focused.
-#s3://nisar-static-repo/LSAR_PARAMETER_SET/05020/RSLC/NISAR_ParameterSet_RSLC_20251017_default_v0.1.yaml was used to generate this runconfig.
+# Fallback RSLC runconfig.
+#
+# Used when:
+#   no production RSLC was focused from the requested L0B on the requested frame
+#
+# Source:
+#   production runconfig of NISAR_L1_PR_RSLC_032_128_D_076_0005_NADV_A_20261009T021032_20261009T021039_P05023_N_P_J_001
+#   which production built from s3://nisar-static-repo/LSAR_PARAMETER_SET/05020/RSLC/NISAR_ParameterSet_RSLC_20251017_default_v0.1.yaml
+#
+# Changed from the source:
+#   output_grid start_time and end_time blanked (they are frame-specific), so the whole L0B is focused
 runconfig:
     name: NISAR_L1-L-RSLC_RUNCONFIG
     groups:
