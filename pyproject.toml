@@ -21,9 +21,10 @@ classifiers=[
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
 ]
+# The runtime dependencies are conda packages, listed under [tool.pixi.dependencies]: isce3 is not on PyPI,
+# so a pip install of this package alone cannot run it.
 dependencies = [
     "boto3",
-    # TODO: insert Python dependencies as list here
 ]
 dynamic = ["version"]
 
@@ -113,7 +114,14 @@ disable_error_code = ["import-untyped"]
 
 [tool.pixi.workspace]
 channels = ["conda-forge"]
-platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64"]
+platforms = [
+    "linux-64",
+    "linux-aarch64",
+    "osx-64",
+    "osx-arm64",
+    # linux-64 with a CUDA 12 driver, for the gpu environment.
+    { name = "linux-64-cuda-12", platform = "linux-64", cuda = "12" },
+]
 
 [tool.pixi.dependencies]
 pip = "*"
@@ -146,9 +154,6 @@ requests = ">=2.0"
 scipy = ">=1.0"
 utm = "*"
 xarray = "*"
-# Compilers, for the snaphu pip build
-cxx-compiler = "*"
-gfortran = "*"
 numba = "*"
 scikit-image = "*"
 rioxarray="*"
@@ -157,38 +162,43 @@ ruamel = "*"
 yamale = "*"
 backoff = "*"
 pysolid = "*"
-# For PyCharm IDE integration
-pixi-pycharm = ">=0.0.8,<0.0.9"
 
 
+# conda-forge has snaphu for every platform but linux-aarch64.
 [tool.pixi.target.linux-64.dependencies]
 pyre = "*"
-
-[tool.pixi.target.linux-aarch64.pypi-dependencies]
-pyre = "*"
+snaphu = "*"
 
 [tool.pixi.target.osx-64.dependencies]
 pyre = "*"
+snaphu = "*"
 
 [tool.pixi.target.osx-arm64.dependencies]
 pyre = "*"
+snaphu = "*"
+
+# On linux-aarch64 snaphu is built from source with pip (the install-snaphu task), which needs compilers.
+[tool.pixi.target.linux-aarch64.dependencies]
+cxx-compiler = "*"
+gfortran = "*"
+
+[tool.pixi.target.linux-aarch64.tasks.install-snaphu]
+cmd = "pip install snaphu --no-cache-dir"
+env = { SKBUILD_STRICT_CONFIG = "0", CMAKE_ARGS = "-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types" }
 
 [tool.pixi.pypi-dependencies]
+hyp3_isce3 = { path = ".", editable = true }
 whirlwind-insar = ">=0.10.0"
 raider = {git = "https://github.com/dbekaert/RAiDER.git", rev = "v0.5.3"}
 
 # GPU image (Dockerfile.gpu): conda-forge's CUDA build of isce3, pinned separately from the CPU build above.
 [tool.pixi.feature.gpu]
-platforms = ["linux-64"]
-
-[tool.pixi.feature.gpu.system-requirements]
-cuda = "12"
+platforms = ["linux-64-cuda-12"]
 
 # Only what the focus path imports; the gpu environment skips the default feature (InSAR stack, git pypi deps).
 [tool.pixi.feature.gpu.dependencies]
-isce3 = { version = "0.25.23", build = "*cuda*" }
+isce3 = { version = "0.25.23.*", build = "*cuda*" }
 python = "3.12.*"
-pip = "*"
 asf_search = "*"
 earthaccess = "*"
 gdal = ">=3"
@@ -198,58 +208,55 @@ hyp3lib = ">=4,<5"
 pyyaml = "*"
 shapely = "*"
 
-[tool.pixi.feature.gpu.tasks.install-editable-gpu]
-cmd = [
-    "python",
-    "-m",
-    "pip",
-    "install",
-    "--no-deps",
-    "-e",
-    ".",
-]
+[tool.pixi.feature.gpu.pypi-dependencies]
+hyp3_isce3 = { path = ".", editable = true }
+
+# Only what `python -m setuptools_scm` needs, for the CI job that reads the version.
+[tool.pixi.feature.version]
+platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64"]
+
+[tool.pixi.feature.version.dependencies]
+python = "3.12.*"
+setuptools-scm = "*"
 
 [tool.pixi.feature.pycharm.dependencies]
 pixi-pycharm = "*"
 
+# Every environment but gpu takes one of these, which keeps the CUDA platform out of it.
+[tool.pixi.feature.py312]
+platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64"]
+
 [tool.pixi.feature.py312.dependencies]
 python = "3.12.*"
 
+[tool.pixi.feature.py313]
+platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64"]
+
 [tool.pixi.feature.py313.dependencies]
 python = "3.13.*"
+
+[tool.pixi.feature.py314]
+platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64"]
 
 [tool.pixi.feature.py314.dependencies]
 python = "3.14.*"
 
 [tool.pixi.environments]
-default = { features = ["develop", "pycharm"], solve-group = "default" }
-py312 = { features = ["develop", "py312"]}
+default = { features = ["develop", "pycharm", "py312"], solve-group = "default" }
+py312 = { features = ["develop", "py312"], solve-group = "default" }
 py313 = { features = ["develop", "py313"]}
-py314 = { features = ["develop", "py314"], solve-group = "default"}
+py314 = { features = ["develop", "py314"]}
 gpu = { features = ["gpu"], no-default-feature = true }
+# The Docker image: no test, lint or IDE packages. Solved with py312, so it is what those tests ran on.
+production = { features = ["py312"], solve-group = "default" }
+version = { features = ["version"], no-default-feature = true }
 
-
-[tool.pixi.tasks.install-snaphu]
-cmd = "pip install snaphu --no-cache-dir"
-env = { SKBUILD_STRICT_CONFIG = "0", CMAKE_ARGS = "-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types" }
-
-[tool.pixi.tasks.install-editable]
-cmd = [
-    "python",
-    "-m",
-    "pip",
-    "install",
-    "-e",
-    ".",
-]
-depends-on = ["install-snaphu"]
 
 [tool.pixi.tasks.tests]
 cmd = [
     "pytest",
     "--cov=hyp3_isce3",
 ]
-depends-on = ["install-editable"]
 
 [tool.pixi.tasks.mypy]
 cmd = [
@@ -258,4 +265,3 @@ cmd = [
     "--exclude",
     "build"
 ]
-depends-on = ["install-editable"]

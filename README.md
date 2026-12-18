@@ -89,9 +89,9 @@ Tip: you can use [`docker run --env-file`](https://docs.docker.com/reference/cli
    git clone https://github.com/ASFHyP3/hyp3-isce3.git
    cd hyp3-isce3
    ```
-3. setup the development environment
+3. setup the development environment, which installs `hyp3_isce3` itself in editable mode
    ```bash
-    pixi run install-editable
+    pixi install
    ```
 4. (optional) [traditional conda-like activation](https://pixi.sh/latest/workspace/environment/#traditional-conda-activate-like-activation) of the pixi environment
    ```bash
