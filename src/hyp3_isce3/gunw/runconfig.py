@@ -178,9 +178,11 @@ def get_gunw_template(frame: str, bandwidth_mhz: int) -> dict:
     # The search lists the newest release first.
     res = asf.granule_search(gunws[0])
     yaml_url = res.find_urls(pattern=r'.yaml')[0]
-    asf.download_url(url=yaml_url, path='./', filename='temp.yaml')
-
     tmp_yaml = Path('temp.yaml')
+    # asf_search skips the download if the file exists, so clear any leftover from a failed run.
+    tmp_yaml.unlink(missing_ok=True)
+    asf.download_url(url=yaml_url, path='./', filename=tmp_yaml.name)
+
     runconfig = yaml.safe_load(tmp_yaml.read_text())
     tmp_yaml.unlink()
     return runconfig
