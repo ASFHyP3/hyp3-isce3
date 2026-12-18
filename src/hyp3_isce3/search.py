@@ -31,7 +31,7 @@ def search_nisar(level: str, product: str, **query: str) -> list[earthaccess.Dat
     Args:
         level: Processing level, e.g. 'L1' or 'L2'.
         product: Product type, e.g. 'RSLC' or 'GUNW'.
-        **query: earthaccess.search_data filters, e.g. granule_name or readable_granule_name.
+        **query: earthaccess.search_data filters, e.g. granule_ur or granule_name.
 
     Returns:
         The granules found, sorted by :func:`granule_priority`, so the first match is the one to use.
@@ -50,4 +50,4 @@ def search_nisar(level: str, product: str, **query: str) -> list[earthaccess.Dat
 
 def find_rslc(scene_name: str) -> earthaccess.DataGranule:
     """Find a NISAR RSLC granule by name, whichever maturity collection holds it."""
-    return search_nisar('L1', 'RSLC', readable_granule_name=scene_name)[0]
+    return search_nisar('L1', 'RSLC', granule_ur=scene_name)[0]

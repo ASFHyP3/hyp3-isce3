@@ -25,7 +25,7 @@ ANCILLARY_COLLECTIONS = {
 
 def find_l0b(granule_name: str) -> earthaccess.DataGranule:
     """Find a NISAR L0B granule by name, whichever maturity collection holds it."""
-    return search_nisar('L0B', 'RRSD', readable_granule_name=granule_name)[0]
+    return search_nisar('L0B', 'RRSD', granule_ur=granule_name)[0]
 
 
 def get_l0b(granule: earthaccess.DataGranule) -> str:
@@ -47,7 +47,7 @@ def get_l0b_footprint(granule: earthaccess.DataGranule) -> shapely.Polygon:
 
 def get_ancillary_by_name(short_name: str, filename: str) -> str:
     """Download one ancillary file by its file name (the granule is named by the file's stem)."""
-    results = earthaccess.search_data(short_name=short_name, granule_name=Path(filename).stem)
+    results = earthaccess.search_data(short_name=short_name, granule_ur=Path(filename).stem)
     files = [f for f in earthaccess.download(results) if Path(f).name == Path(filename).name]
     if not files:
         raise RuntimeError(f'{filename} not found in {short_name}')
