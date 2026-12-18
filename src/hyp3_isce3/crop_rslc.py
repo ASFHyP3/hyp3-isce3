@@ -1,56 +1,6 @@
-"""Crop a NISAR L1 RSLC to a small radar-coordinate window.
+"""Crop a NISAR L1 RSLC to the radar window that covers an AOI, from a local file or streamed from a remote one.
 
-The isce3 ``nisar.workflows.insar`` pipeline runs every pre-geocoding step in
-radar geometry over the full swath, so a geocode bounding box does not make it
-cheaper -- the inputs themselves must be small. This module maps an area of
-interest (AOI) bounding box into an RSLC's radar grid and writes a cropped copy
-holding only that (azimuth line, range sample) window.
-
-The window is found by solving the four AOI corners into the radar grid with
-isce3 ``geo2rdr`` (zero-Doppler, at each corner's DEM height), taking the
-bounding (azimuth time, slant range) box, mapping it onto the swath axes, and
-padding by a margin to guard processing edge effects (filter kernels,
-coregistration search). The reference/secondary pair is cropped independently --
-each acquisition's window comes from its own orbit. The crop is a plain integer
-padded slice -- no resampling.
-
-Cropped: only ``swaths`` -- ``zeroDopplerTime``, the ``frequency{A,B}`` images,
-their ``inputDataExceptionMask``, ``slantRange`` and ``validSamples``. These image
-axes are what isce3 reads to build the radar grid, so cropping them is what
-shrinks every radar-domain step. Restamped: ``identification/zeroDoppler{Start,End}Time``,
-``identification/boundingPolygon`` and ``identification/isFullFrame`` (metadata the
-InSAR writers copy verbatim). ``isFullFrame``'s ``frameCoveragePercentage`` attr and
-``hasInputDataException`` keep their full-frame values; neither drives processing.
-
-The window start is snapped down to a multiple of every multilook grid: the
-crossmul looks (wrapped interferogram) and the phase_unwrap looks (unwrapped
-layers, and both bands in the ionosphere step). Each grid is multilooked from the
-reference grid's first line/sample, so a crop whose origin is not on a look grid
-averages a shifted set of pixels versus a full-frame run. That is invisible in
-coherent ground (the look-cell average is smooth) but re-rolls the speckle
-realization in decorrelated areas; snapping the origin makes the cropped product
-match a full-frame run there too.
-
-frequencyB's range window is derived from frequencyA's, not windowed on its own.
-The split-band ionosphere step never estimates frequencyB offsets: it decimates
-frequencyA's reference->secondary offsets onto the frequencyB grid, which is only
-valid when each RSLC's two bands start at the same slant range (as in the full
-frame). Windowing the bands independently gives each scene a different A-vs-B start
-shift, which misregisters frequencyB by over a resolution cell and decorrelates it.
-
-Everything else is copied verbatim: we crop only what the InSAR workflow consumes
-from the swath images. The radar-coordinate metadata grids
-``metadata/geolocationGrid`` and ``metadata/processingInformation/parameters``
-(``dopplerCentroid``, ``referenceTerrainHeight``) are coordinate-indexed tables
-the workflow interpolates, and the cropped swath is a subset of their domain, so a
-full copy is valid -- the GUNW regenerates its geometry cube from the output
-geocode grid and reads the radar grid from ``swaths``, so neither needs these
-grids cropped today.
-
-This is tied to which RSLC layers the current RSLC->GUNW workflow actually reads.
-If a future processing change starts deriving GUNW layers from one of these grids,
-or adds new radar-coordinate layers to the RSLC, this crop would need to be
-extended to cover them.
+Only the swath images and their axes are cropped; everything else is copied as is.
 """
 
 import logging
@@ -130,6 +80,7 @@ def _nested_band_window(
     if not nested or abs((slant_side[1] - slant_side[0]) - ratio * spacing_main) > 1e-6 * spacing_main:
         raise ValueError('frequencyB samples are not on the frequencyA range grid; cannot align the band windows.')
 
+    # The ionosphere step reuses frequencyA's offsets for frequencyB, so both bands must start at one slant range.
     # Walk the main start down to the first sample that is shared with the side band and on both look grids.
     for start in range(p0, offset - 1, -1):
         side_start, on_side = divmod(start - offset, ratio)
@@ -504,8 +455,8 @@ def crop_rslc_from_handle(
         geoloc = f'{root}/RSLC/metadata/geolocationGrid'
         identification = f'{root}/identification'
 
-        # Copy everything verbatim except the swaths image subtree (filled in cropped
-        # below); the metadata grids are left full -- see the module docstring.
+        # Copy everything verbatim except the swaths image subtree (filled in cropped below).
+        # The metadata grids stay full: crop them too if isce3 starts reading GUNW layers from them.
         _copy_except(src, dst, {swaths})
 
         # Cropped-swath extent, used to outline the footprint and restamp the
@@ -583,7 +534,9 @@ def write_skeleton(src: h5py.File, skeleton_h5: str | Path) -> Path:
 
 
 def open_remote_rslc(scene_name: str) -> h5py.File:
-    """Open a NISAR RSLC over byte-range as an h5py handle (no full download)."""
+    """Open a NISAR RSLC over byte-range as an h5py handle (no full download), or a local RSLC file directly."""
+    if Path(scene_name).is_file():  # a local RSLC (e.g. our own refocus) is not in CMR
+        return h5py.File(scene_name, 'r')
     # earthaccess.open() handles auth + the S3/HTTPS redirect and block-caches reads.
     fileobj = earthaccess.open([find_rslc(scene_name)])[0]
     return h5py.File(fileobj, 'r', driver='fileobj')
@@ -593,8 +546,10 @@ def stream_skeleton(scene_name: str) -> Path:
     """Stream a metadata-only skeleton of a remote RSLC to ``<scene>_skeleton.h5``.
 
     Stands in for the full product in the pre-crop steps; the name keeps the
-    pipeline's name-parsing steps working.
+    pipeline's name-parsing steps working. A local RSLC file is its own skeleton.
     """
+    if Path(scene_name).is_file():
+        return Path(scene_name)
     with open_remote_rslc(scene_name) as remote:
         return write_skeleton(remote, f'{scene_name}_skeleton.h5')
 
@@ -630,7 +585,7 @@ def crop_streamed(
 
     # Named as the granule itself: isce3 records the input file's name as the GUNW's
     # l1*SlcGranules metadata, which should list the true RSLC granule.
-    out_path = f'{scene_name}.h5'
+    out_path = f'{Path(scene_name).stem if Path(scene_name).is_file() else scene_name}.h5'
     keep = get_polarizations(slc)
     if polarizations:
         # Stream only the polarization images the runconfig will process.

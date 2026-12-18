@@ -1,16 +1,6 @@
 """Focus only an AOI of an L0B: stream the pulses it needs into a skeleton of the L0B, and focus that.
 
-The AOI bounding box becomes the focus output grid, snapped onto the full-frame grid's multilook
-lattice. A skeleton of the L0B is streamed: every dataset whole, with the signal arrays allocated
-but empty. Only the pulses the output grid needs are then streamed into its signal arrays. isce3
-reads signal only inside that pulse window, and everything it derives from the whole file (raw grid,
-raw time span, RX channel imbalance) comes from the skeleton's full-length datasets, so the focus
-matches a full-L0B focus on the same grid.
-
-To match the production RSLC, the pulse window is also widened so the tone-rank RFI blocks tile
-the same pulses as the production run's (see align_rfi_blocks). A residual remains: isce3's
-tone-rank step does not clear its block buffer between blocks, so the partial range windows carry
-tails from earlier blocks that a subset run does not have.
+The skeleton holds every other dataset whole, so the focus matches a full-L0B focus on the same grid.
 """
 
 import contextlib
@@ -393,6 +383,7 @@ def align_rfi_blocks(blocks: RfiBlocks, begin: float, end: float) -> tuple[float
     Returns:
         The widened span, between pulse times so a bisection picks exactly the aligned pulses.
     """
+    # A small difference from production remains: isce3's tone-rank step carries its block buffer between blocks.
     t, size = blocks.times, blocks.size
     first, last = bisect_left(t, begin), bisect_right(t, end)
     if first < blocks.start or last > blocks.stop:

@@ -1,4 +1,4 @@
-"""isce3 processing."""
+"""isce3 processing for GUNW products."""
 
 import argparse
 import contextlib

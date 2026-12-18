@@ -581,3 +581,12 @@ def test_geocode_subset_box_fallback_runconfig():
     box = geocode_subset_box(aoi, 32637, yaml.safe_load(fallback.read_text()))
     transformer = Transformer.from_crs('EPSG:4326', 'EPSG:32637', always_xy=True)
     assert box == transformer.transform_bounds(aoi[0], aoi[1], aoi[2], aoi[3])
+
+
+def test_local_rslc_is_its_own_skeleton(tmp_path):
+    local = tmp_path / 'NISAR_L1_OD_RSLC_local.h5'
+    with h5py.File(local, 'w') as f:
+        f['science/LSAR/identification/granuleId'] = b'NISAR_L1_OD_RSLC_local'
+    assert crop_mod.stream_skeleton(str(local)) == local
+    with crop_mod.open_remote_rslc(str(local)) as f:
+        assert f['science/LSAR/identification/granuleId'][()] == b'NISAR_L1_OD_RSLC_local'
