@@ -9,6 +9,8 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [0.6.0]
 
 ### Added
+- `++process focus_l0b` takes `--gpu false` to focus on the CPU, for machines without a GPU. The default is still the GPU.
+- End-to-end tests in `tests/test_end_to_end.py`, skipped by default. The known examples run on pull requests: the README Erta Ale GUNW from ASF when the GUNW code changes, and a focus of a small Cerro Prieto box on the CPU when `src/hyp3_isce3/focus/` changes (`pytest -m asf`). A random recent RSLC pair and a random recent L0B run weekly (`-m weekly`). The Erta Ale pair from inputs stored in S3, compared with a saved product, runs in the monthly `Update pixi lock` workflow (`-m stored`).
 - A monthly `Update pixi lock` GitHub workflow re-solves `pixi.lock` to the newest versions `pyproject.toml` allows, runs the stored end-to-end GUNW test on them, and opens a pull request that lists what changed and says whether the test passed. isce3 stays at its pin.
 - A weekly `Update isce3` GitHub workflow opens a pull request when conda-forge has a newer isce3 release built for every supported platform and Python version.
 - Before cropping or processing, both RSLCs are checked for the polarizations the runconfig processes, including any the ionosphere correction lists for itself. A pair may now differ in polarization mode (e.g. a dual-pol production RSLC with an HH-only refocus) as long as both hold every processed polarization.
