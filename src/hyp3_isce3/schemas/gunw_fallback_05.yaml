@@ -1,13 +1,27 @@
-# Fallback GUNW runconfig for a 5 MHz frequency A. Production makes no InSAR product from a 5 MHz
-# frequency A, so there is no production parameter set for it. This is gunw_fallback_40.yaml (the 40+5 MHz
-# solid earth set) with three range settings scaled to the 5 MHz sample spacing (24.98 m slant, 37.7 m
-# ground), to match the ground size of production's 20, 40 and 77 MHz settings:
-#   crossmul.range_looks 1 (37.7 m; production 23.6 to 28.3 m)
-#   phase_unwrap.range_looks 2 (75.4 m; production 61.4 to 66.2 m)
-#   dense_offsets.skip_range 10 (249.8 m slant; production 234.2 to 249.8 m)
-# The ionosphere correction is off: the side-band method needs a frequency B in frequency A's polarization,
-# which no 5 MHz mode has, and a sub-band split of a 5 MHz band is not validated.
-# All other settings, including the dense offsets window and search sizes, are the 40+5 MHz ones.
+# Fallback GUNW runconfig for a 5 MHz frequency A.
+#
+# Used when:
+#   the pair has a 5 MHz frequency A (production makes no InSAR product from one, so no production GUNW exists)
+#
+# Source:
+#   gunw_fallback_40.yaml (the 40+5 MHz solid earth set); production has no parameter set for 5 MHz
+#
+# Changed from the source:
+#   three range settings scaled to the 5 MHz sample spacing (24.98 m slant, 37.7 m ground), to match the
+#   ground size of production's 20, 40 and 77 MHz settings:
+#     crossmul.range_looks 1 (37.7 m; production 23.6 to 28.3 m)
+#     phase_unwrap.range_looks 2 (75.4 m; production 61.4 to 66.2 m)
+#     dense_offsets.skip_range 10 (249.8 m slant; production 234.2 to 249.8 m)
+#   ionosphere correction off: the side-band method needs a frequency B in frequency A's polarization,
+#   which no 5 MHz mode has, and a sub-band split of a 5 MHz band is not validated
+#
+# L0B radar modes of this bandwidth (the number after the direction in an L0B name; every L0B in CMR on 2026-12-17):
+#   5+5 MHz, HH and VV in separate bands: 154, 231, 233, 251
+#
+# Notes:
+#   All other settings, including the dense offsets window and search sizes, are the 40+5 MHz ones.
+#   Modes 153, 161, 214 and 232 have no frequency A (5 MHz on frequency B only). isce3's GUNW workflow needs
+#   a frequency A (its solid earth tide and troposphere steps read it), so no GUNW is made from them.
 runconfig:
     name: NISAR_INSAR_RUNCONFIG
     groups:
