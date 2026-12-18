@@ -1,3 +1,3 @@
 #!/bin/bash --login
 set -e
-pixi run python -m hyp3_isce3 "$@"
+pixi run -e production python -m hyp3_isce3 "$@"

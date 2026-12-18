@@ -39,6 +39,4 @@ jobs:
         with:
           environments: gpu
 
-      - run: pixi run -e gpu install-editable-gpu
-
       - run: pixi run -e gpu python -m hyp3_isce3 ++process focus_l0b -h

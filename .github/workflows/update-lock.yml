@@ -1,0 +1,74 @@
+name: Update pixi lock
+
+# pixi.lock pins every package to an exact build, and Dependabot cannot update it. This re-solves it monthly
+# to the newest versions pyproject.toml allows, runs the stored end-to-end GUNW test on them, and opens a PR
+# that says whether the product still matches. isce3 stays at its pin; the Update isce3 workflow moves that.
+
+on:
+  schedule:
+    - cron: '0 16 1 * *'
+  workflow_dispatch:
+
+jobs:
+  update-lock:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: develop
+          fetch-depth: 0
+          token: ${{ secrets.TOOLS_BOT_PAK }}
+
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          run-install: false
+
+      - name: Re-solve the lock file and list what changed
+        run: |
+          set -o pipefail
+          # The table of version changes becomes the PR description.
+          pixi update --json | pixi exec pixi-diff-to-markdown > ${{ runner.temp }}/lock-diff.md
+
+      # The stored test (tests/test_end_to_end.py) runs a GUNW from inputs saved in S3 and compares it with a
+      # saved product, so a failure here means the new packages changed the product.
+      - name: Sign in to AWS to read the stored inputs
+        if: hashFiles('tests/test_end_to_end.py') != ''
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.TEST_DATA_ROLE_ARN }}
+          aws-region: us-west-2
+
+      - name: Run the stored end-to-end GUNW test on the new lock file
+        id: end_to_end
+        if: hashFiles('tests/test_end_to_end.py') != ''
+        # A failure is reported in the PR and fails this job at the end, after the PR is open.
+        continue-on-error: true
+        run: pixi run -e py312 tests -m stored -k gunw
+
+      - name: Put the test result at the top of the PR description
+        run: |
+          case "${{ steps.end_to_end.outcome }}" in
+            success) result="passed: the GUNW from the stored inputs still matches the saved product." ;;
+            failure) result="FAILED: the GUNW from the stored inputs no longer matches the saved product. Do not merge without looking at the log of this workflow run." ;;
+            *) result="not run: tests/test_end_to_end.py is not on develop." ;;
+          esac
+          { echo "Stored end-to-end GUNW test on this lock file $result"; echo; cat ${{ runner.temp }}/lock-diff.md; } > ${{ runner.temp }}/body.md
+
+      - uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ secrets.TOOLS_BOT_PAK }}
+          base: develop
+          branch: update-pixi-lock
+          delete-branch: true
+          add-paths: pixi.lock
+          labels: bumpless
+          commit-message: Update pixi.lock
+          title: Update pixi.lock
+          body-path: ${{ runner.temp }}/body.md
+
+      - name: Fail the run if the end-to-end test failed
+        if: steps.end_to_end.outcome == 'failure'
+        run: exit 1
