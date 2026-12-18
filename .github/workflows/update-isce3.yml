@@ -22,27 +22,8 @@ jobs:
       - name: Compare the pinned isce3 with the newest conda-forge release
         id: versions
         run: |
-          # Newest isce3 release conda-forge has built (CPU) for every platform and Python this project
-          # locks. A release reaches platforms at different times, so one missing build rules it out.
-          latest=$(python3 - <<'EOF'
-          import json
-          import re
-          import urllib.request
-
-          platforms = {'linux-64', 'linux-aarch64', 'osx-64', 'osx-arm64'}
-          pythons = {'py312', 'py313', 'py314'}
-          with urllib.request.urlopen('https://api.anaconda.org/package/conda-forge/isce3/files') as response:
-              files = json.load(response)
-          built = {}
-          for file in files:
-              python = re.match(r'py\d+', file['attrs']['build'])
-              if python and 'cuda' not in file['attrs']['build']:
-                  built.setdefault(file['version'], set()).add((file['attrs']['subdir'], python.group()))
-          needed = {(platform, python) for platform in platforms for python in pythons}
-          complete = [version for version, builds in built.items() if needed <= builds]
-          print(max(complete, key=lambda version: tuple(int(part) for part in version.split('.'))))
-          EOF
-          )
+          # Newest isce3 release conda-forge has built (CPU) for every platform and Python this project locks.
+          latest=$(python3 .github/scripts/latest_isce3.py)
           pinned=$(sed -nE 's/^isce3 = "([0-9.]+)\.\*"$/\1/p' pyproject.toml)
           echo "pinned $pinned, latest on all platforms $latest"
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
@@ -52,7 +33,7 @@ jobs:
             echo "newer=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: prefix-dev/setup-pixi@v0.11.2
+      - uses: prefix-dev/setup-pixi@v0.11.3
         if: steps.versions.outputs.newer == 'true'
         with:
           run-install: false
@@ -63,7 +44,7 @@ jobs:
           sed -i -E 's/^isce3 = "[0-9.]+\.\*"$/isce3 = "${{ steps.versions.outputs.latest }}.*"/' pyproject.toml
           pixi lock
 
-      - uses: peter-evans/create-pull-request@v7
+      - uses: peter-evans/create-pull-request@v8
         if: steps.versions.outputs.newer == 'true'
         with:
           token: ${{ secrets.TOOLS_BOT_PAK }}

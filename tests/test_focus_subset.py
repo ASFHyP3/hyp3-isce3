@@ -288,7 +288,7 @@ def gunw_yaml(path, crossmul, unwrap):
 @pytest.mark.parametrize(
     ('crossmul', 'unwrap', 'rskip_b', 'rg_block'),
     [
-        ((5, 6), (13, 16), 8, 520),  # 40+5 MHz (gunw_fallback.yaml): lcm(65, 13 * 8)
+        ((5, 6), (13, 16), 8, 520),  # 40+5 MHz (gunw_fallback_40.yaml): lcm(65, 13 * 8)
         ((3, 6), (7, 16), 4, 84),  # 20+5 MHz production: lcm(21, 7 * 4)
     ],
 )

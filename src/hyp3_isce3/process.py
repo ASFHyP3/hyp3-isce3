@@ -68,6 +68,7 @@ def decode_rslc_name(name: str) -> dict:
         'dates': '_'.join(parts[11:13]),  # the start_end datetime tokens
         'center': '_'.join(parts[13:18]),  # trailing processing-center fields
         'search_keyword': '_'.join(parts[5:8]),  # track_direction_frame, to find a GUNW on the same frame
+        'bandwidth_mhz': int(parts[8][:2]),  # frequency A bandwidth in MHz, e.g. 40 (0 = no frequency A)
     }
 
 
@@ -103,7 +104,7 @@ def get_config(
 ) -> Path:
     """Create a configuration file for isce3 from a production GUNW runconfig.
 
-    The production runconfig (from :func:`download_yaml`) supplies every processing setting and
+    The production runconfig (from :func:`get_template_yaml`) supplies every processing setting and
     the release metadata (CRID, product versions, DOIs). Only the fields that differ for our run
     are overwritten: input and ancillary paths, the ASF on-demand identity, the granule ID
     pattern for this pair, and (for subsets) the output grid.
@@ -118,7 +119,7 @@ def get_config(
         dem_path: Path of the DEM file.
         tec_path: Path of the TEC file for the reference scene.
         watermask: Path of the water mask file.
-        template_yaml: Path of the downloaded production runconfig (from :func:`download_yaml`).
+        template_yaml: Path of the downloaded production runconfig (from :func:`get_template_yaml`).
         subset_utm: Optional (xmin, ymin, xmax, ymax) output box in UTM meters.
         output_epsg: EPSG code of ``subset_utm``; written into the geocode blocks so the corners and projection stay consistent.
             Without a subset it fills only a blank output_epsg (as in the fallback runconfig).
@@ -184,9 +185,12 @@ def get_config(
         coverage = 'P'
     # Fall back to the reference RSLC's release if the template carries no CRID.
     executable['composite_release_id'] = executable.get('composite_release_id') or crid
+    # isce3 names the mode after the narrower frequency A bandwidth, but has no code for 5 MHz and
+    # writes 'nan', so name that one here in the same pattern (e.g. 4000 for 40 MHz, 0500 for 5 MHz).
+    mode = '0500' if 5 in (reference['bandwidth_mhz'], secondary['bandwidth_mhz']) else '{MODE}'
     executable['partial_granule_id'] = (
         f'NISAR_{{Level}}_OD_{{ProductType}}_{reference["cycle"]}_{reference["track"]}_'
-        f'{reference["direction"]}_{reference["frame"]}_{secondary["cycle"]}_{{MODE}}_{{PO}}_'
+        f'{reference["direction"]}_{reference["frame"]}_{secondary["cycle"]}_{mode}_{{PO}}_'
         '{RefStartDateTime}_{RefEndDateTime}_{SecStartDateTime}_{SecEndDateTime}_'
         f'{executable["composite_release_id"]}_{accuracy}_{coverage}_A_001'
     )
@@ -210,33 +214,81 @@ def get_config(
     return yaml_file
 
 
-def download_yaml(keyword: str) -> Path:
-    """Download the production GUNW runconfig for a frame, or copy the fallback when there is none.
+def get_template_yaml(frame: str, bandwidth_mhz: int) -> Path:
+    """Download a production GUNW runconfig for a frame and bandwidth, or copy a fallback when there is none.
+
+    Production parameter sets (multilook looks, dense offsets, ionosphere filter) differ by the
+    frequency A bandwidth, and one frame can hold GUNWs of several bandwidths, so only a GUNW of
+    the pair's own bandwidth is used as the template.
 
     The subset focus calls this too, so it snaps to the same multilook looks this workflow will use.
 
     Args:
-        keyword: track_direction_frame of the frame, e.g. '085_D_069'.
+        frame: track_direction_frame of the frame, e.g. '085_D_069'.
+        bandwidth_mhz: Frequency A bandwidth of the pair in MHz, e.g. 40.
 
     Returns:
         tmp_yaml: Path of the yaml file.
     """
     try:
-        results = search_nisar('L2', 'GUNW', granule_name=f'*{keyword}*')
+        results = search_nisar('L2', 'GUNW', granule_name=f'*{frame}*')
     except ValueError:
-        # No production GUNW on this frame yet; use the shipped runconfig instead. Copy it,
-        # since the caller deletes temp.yaml once it is consumed.
-        log.warning(f'No production GUNW found for frame {keyword}; using the fallback runconfig.')
-        fallback = Path(hyp3_isce3.__file__).parent / 'schemas' / 'gunw_fallback.yaml'
+        results = []
+    # Keep the frame's GUNWs whose mode field (e.g. '4000', after the secondary cycle) has this bandwidth.
+    gunws = [result.data_links()[0].split('/')[-2] for result in results]
+    gunws = [gunw for gunw in gunws if int(gunw.split('_')[9][:2]) == bandwidth_mhz]
+    if not gunws:
+        # No production GUNW of this bandwidth on the frame; use a shipped runconfig instead.
+        schemas = Path(hyp3_isce3.__file__).parent / 'schemas'
+        fallback = schemas / f'gunw_fallback_{bandwidth_mhz:02d}.yaml'
+        if not fallback.exists():
+            # Production makes no GUNW at this bandwidth (e.g. 5 MHz), so there is no parameter set for it.
+            log.warning(f'No GUNW parameter set for a {bandwidth_mhz} MHz frequency A; using the 40 MHz one.')
+            fallback = schemas / 'gunw_fallback_40.yaml'
+        log.warning(f'No production {bandwidth_mhz} MHz GUNW found for frame {frame}; using {fallback.name}.')
+        # Copy it, since the caller deletes temp.yaml once it is consumed.
         return Path(shutil.copy(fallback, 'temp.yaml'))
-    gunw = results[0].data_links()[0].split('/')[-2]
-    res = asf.granule_search(gunw)
+    res = asf.granule_search(gunws[0])
     yaml_url = res.find_urls(pattern=r'.yaml')[0]
     asf.download_url(url=yaml_url, path='./', filename='temp.yaml')
 
     tmp_yaml = Path('temp.yaml')
 
     return tmp_yaml
+
+
+def fit_template_to_rslcs(
+    template_yaml: Path, reference: dict[str, list[str]], secondary: dict[str, list[str]]
+) -> None:
+    """Set the template to process every frequency A polarization both RSLCs hold.
+
+    A template comes from another pair (or the fallback), so its frequency A polarizations are that
+    pair's, e.g. HH for a pair that holds only VV. An interferogram needs the same polarization in
+    both scenes, so the polarizations the two RSLCs share replace the template's list.
+
+    Args:
+        template_yaml: Path of the GUNW runconfig template, rewritten in place.
+        reference: Reference RSLC polarizations per frequency group, from get_polarizations.
+        secondary: Secondary RSLC polarizations per frequency group, from get_polarizations.
+
+    Raises:
+        ValueError: When the RSLCs share no frequency A polarization.
+    """
+    runconfig = yaml.safe_load(Path(template_yaml).read_text())
+    processing = runconfig['runconfig']['groups']['processing']
+
+    # Frequency A polarizations both RSLCs hold, in isce3's (sorted) order.
+    common = sorted(set(reference.get('frequencyA', [])) & set(secondary.get('frequencyA', [])))
+    if not common:
+        raise ValueError(
+            f'The RSLCs share no frequency A polarization: the reference holds '
+            f'{reference.get("frequencyA", [])} and the secondary holds {secondary.get("frequencyA", [])}'
+        )
+    log.info(f'Processing frequency A {common}, the polarizations both RSLCs hold.')
+    input_subset = processing.setdefault('input_subset', {})
+    input_subset['list_of_frequencies'] = {**(input_subset.get('list_of_frequencies') or {}), 'A': common}
+
+    Path(template_yaml).write_text(yaml.safe_dump(runconfig, sort_keys=False))
 
 
 def download_rslc(granule_name: str) -> str:
@@ -499,7 +551,8 @@ def _run_pair(reference_scene: str, secondary_scene: str, subset: list[float] | 
         tec_job = pool.submit(get_tec, reference_scene)
         # The JPL runconfig is both our config template (its tail) and the source of the
         # multilook looks the crop aligns to; download once and reuse for both.
-        template_job = pool.submit(download_yaml, decode_rslc_name(reference_scene)['search_keyword'])
+        reference_name = decode_rslc_name(reference_scene)
+        template_job = pool.submit(get_template_yaml, reference_name['search_keyword'], reference_name['bandwidth_mhz'])
 
         if subset:
             # Stream a metadata-only skeleton instead of the full RSLC; it stands in for the
@@ -516,13 +569,13 @@ def _run_pair(reference_scene: str, secondary_scene: str, subset: list[float] | 
         epsg_code = get_epsg_code(reference_path)
         dem_path = mosaic_tiles('NISAR_DEM', reference_path, subset, 'dem.tif')
         template_yaml = template_job.result()
+        # Point the template at a polarization and ionosphere method this pair can supply.
+        reference_pols = get_polarizations(SLC(hdf5file=reference_path))
+        secondary_pols = get_polarizations(SLC(hdf5file=secondary_path))
+        fit_template_to_rslcs(template_yaml, reference_pols, secondary_pols)
         # Stop here, before the crops, if either RSLC lacks a polarization the runconfig processes.
         listed, polarizations = get_processed_polarizations(template_yaml)
-        check_polarizations(
-            get_polarizations(SLC(hdf5file=reference_path)),
-            get_polarizations(SLC(hdf5file=secondary_path)),
-            listed,
-        )
+        check_polarizations(reference_pols, secondary_pols, listed)
 
         # Crop the RSLCs to the AOI before processing so the radar-domain steps run on a
         # small patch; the crop floors its origin to the multilook looks (see crop_rslc).
