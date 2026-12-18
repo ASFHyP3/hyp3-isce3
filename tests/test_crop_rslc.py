@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import h5py
 import numpy as np
 import pytest
+import yaml
 from pyproj import Transformer
 
 from hyp3_isce3 import crop_rslc as crop_mod
@@ -537,19 +538,17 @@ class TestWriteSkeleton:
         assert skel.stat().st_size < rslc_h5.stat().st_size
 
 
-def _geocode_template(tmp_path, epsg=32637, ax=604080.0, ay=1588320.0, posting=80):
-    rc = tmp_path / 'rc.yaml'
-    rc.write_text(
-        'runconfig:\n  groups:\n    processing:\n      geocode:\n'
-        f'        output_epsg: {epsg}\n'
-        f'        top_left: {{x_abs: {ax}, y_abs: {ay}}}\n'
-        f'        output_posting: {{A: {{x_posting: {posting}, y_posting: {posting}}}}}\n'
-    )
-    return rc
+def _geocode_template(epsg=32637, ax=604080.0, ay=1588320.0, posting=80):
+    geocode = {
+        'output_epsg': epsg,
+        'top_left': {'x_abs': ax, 'y_abs': ay},
+        'output_posting': {'A': {'x_posting': posting, 'y_posting': posting}},
+    }
+    return {'runconfig': {'groups': {'processing': {'geocode': geocode}}}}
 
 
-def test_geocode_subset_box(tmp_path):
-    rc = _geocode_template(tmp_path)  # EPSG 32637, anchor (604080, 1588320), 80 m posting
+def test_geocode_subset_box():
+    rc = _geocode_template()  # EPSG 32637, anchor (604080, 1588320), 80 m posting
     # Erta Ale AOI -> UTM zone 37N; its reprojected corners land off the 80 m lattice.
     aoi = [40.55, 13.46, 40.78, 13.65]
     xmin, ymin, xmax, ymax = geocode_subset_box(aoi, 32637, rc)
@@ -565,8 +564,8 @@ def test_geocode_subset_box(tmp_path):
     assert ymin <= rymin and ymax >= rymax
 
 
-def test_geocode_subset_box_epsg_mismatch(tmp_path):
-    rc = _geocode_template(tmp_path, epsg=32636)  # template projection != requested EPSG below
+def test_geocode_subset_box_epsg_mismatch():
+    rc = _geocode_template(epsg=32636)  # template projection != requested EPSG below
     aoi = [40.55, 13.46, 40.78, 13.65]
     # Mismatched projection: the anchor is in a different CRS, so the box is reprojected but
     # left un-snapped (returned as the raw transform_bounds result in the requested EPSG).
@@ -579,6 +578,15 @@ def test_geocode_subset_box_fallback_runconfig():
     # The shipped fallback runconfig has a blank output_epsg, so the box is reprojected but not snapped.
     fallback = Path(crop_mod.__file__).parent / 'schemas' / 'gunw_fallback_40.yaml'
     aoi = [40.55, 13.46, 40.78, 13.65]
-    box = geocode_subset_box(aoi, 32637, fallback)
+    box = geocode_subset_box(aoi, 32637, yaml.safe_load(fallback.read_text()))
     transformer = Transformer.from_crs('EPSG:4326', 'EPSG:32637', always_xy=True)
     assert box == transformer.transform_bounds(aoi[0], aoi[1], aoi[2], aoi[3])
+
+
+def test_local_rslc_is_its_own_skeleton(tmp_path):
+    local = tmp_path / 'NISAR_L1_OD_RSLC_local.h5'
+    with h5py.File(local, 'w') as f:
+        f['science/LSAR/identification/granuleId'] = b'NISAR_L1_OD_RSLC_local'
+    assert crop_mod.stream_skeleton(str(local)) == local
+    with crop_mod.open_remote_rslc(str(local)) as f:
+        assert f['science/LSAR/identification/granuleId'][()] == b'NISAR_L1_OD_RSLC_local'

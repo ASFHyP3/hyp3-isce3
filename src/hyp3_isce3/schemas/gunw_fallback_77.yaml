@@ -1,8 +1,17 @@
-# Fallback GUNW runconfig for a 77 MHz frequency A, used only when no production GUNW of that bandwidth
-# exists on the requested frame.
-# Copied from the production runconfig of NISAR_L2_PR_GUNW_024_098_A_143_033_7700_SH_20260703T005150_20260703T005209_20261019T005148_20261019T005206_P05023_N_P_J_001
-# with the geocode and radar_grid_cubes output_epsg and corners blanked (they are frame-specific).
-#s3://nisar-static-repo/LSAR_PARAMETER_SET/05020/INSAR/NISAR_ParameterSet_INSAR_20000101_ice_sheets_cpu_80_00_v0.1.yaml was used to generate this runconfig.
+# Fallback GUNW runconfig for a 77 MHz frequency A.
+#
+# Used when:
+#   no production GUNW of this bandwidth exists on the requested frame
+#
+# Source:
+#   production runconfig of NISAR_L2_PR_GUNW_024_098_A_143_033_7700_SH_20260703T005150_20260703T005209_20261019T005148_20261019T005206_P05023_N_P_J_001
+#   which production built from s3://nisar-static-repo/LSAR_PARAMETER_SET/05020/INSAR/NISAR_ParameterSet_INSAR_20000101_ice_sheets_cpu_80_00_v0.1.yaml
+#
+# Changed from the source:
+#   geocode and radar_grid_cubes output_epsg and corners blanked (they are frame-specific)
+#
+# L0B radar modes of this bandwidth (the number after the direction in an L0B name; every L0B in CMR on 2026-12-17):
+#   77 MHz, HH: 150, 164, 220, 246
 runconfig:
     name: NISAR_INSAR_RUNCONFIG
     groups:
