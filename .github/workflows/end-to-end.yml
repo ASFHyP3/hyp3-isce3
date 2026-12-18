@@ -1,15 +1,12 @@
-name: End-to-end tests
+name: Weekly end-to-end tests
 
-# Slow GUNW and focus runs on real data, see tests/test_end_to_end.py. They run weekly and on demand, not on pull
-# requests: they need logins, and the ones that download from ASF fail whenever ASF is down.
+# A random recent GUNW pair and a random recent L0B focus from ASF, see tests/test_end_to_end.py. The known examples
+# run on pull requests instead, in gunw-end-to-end.yml and focus-end-to-end.yml.
 
 on:
   schedule:
     - cron: '0 14 * * 1'
   workflow_dispatch:
-  # Temporary: run on this branch to measure the runner. Remove before merging.
-  push:
-    branches: [hoppinen-integration-tests]
 
 jobs:
   end-to-end:
@@ -17,16 +14,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # asf: the README example from ASF. stored: the same from S3. weekly: a random recent one from ASF.
-        marker: [asf, stored, weekly]
         workflow: [gunw, focus]
-        exclude:
-          # The focus has no stored inputs yet.
-          - marker: stored
-            workflow: focus
     permissions:
       contents: read
-      id-token: write
+      issues: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,7 +28,6 @@ jobs:
           environments: py312
 
       - name: Write the Earthdata login for the downloads
-        if: matrix.marker != 'stored'
         env:
           EARTHDATA_USERNAME: ${{ secrets.EARTHDATA_LOGIN_USER }}
           EARTHDATA_PASSWORD: ${{ secrets.EARTHDATA_LOGIN_PASSWORD }}
@@ -45,14 +35,17 @@ jobs:
           echo "machine urs.earthdata.nasa.gov login $EARTHDATA_USERNAME password $EARTHDATA_PASSWORD" > ~/.netrc
           chmod 600 ~/.netrc
 
-      - name: Sign in to AWS to read the stored inputs
-        if: matrix.marker == 'stored'
-        uses: aws-actions/configure-aws-credentials@v5
-        with:
-          role-to-assume: ${{ vars.TEST_DATA_ROLE_ARN }}
-          aws-region: us-west-2
-
-      # -s prints the random pair and its seed in the log.
-      # The runner has no GPU, so the focus tests use isce3's CPU path.
+      # -s prints the random scenes and their seed in the log.
+      # The runner has no GPU, so the focus uses isce3's CPU path.
       # time -v prints the wall time and peak memory at the end of the log.
-      - run: /usr/bin/time -v pixi run -e py312 tests -s -m ${{ matrix.marker }} -k ${{ matrix.workflow }}
+      - run: /usr/bin/time -v pixi run -e py312 tests -s -m weekly -k ${{ matrix.workflow }}
+
+      - name: Open an issue if the run failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --repo ${{ github.repository }} \
+            --title "Weekly end-to-end ${{ matrix.workflow }} test failed" \
+            --body "The weekly random ${{ matrix.workflow }} run failed: $RUN_URL. The log prints the scenes and PAIR_SEED to rerun it."
