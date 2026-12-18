@@ -1,25 +1,23 @@
 """Argument parsing shared by the HyP3 entry points."""
 
 
-def nullable_subset_list(subset_string: str) -> list[str]:
-    """Returns a list of the subset.
+def nullable_list(text: str) -> list[str]:
+    """Split a list argument, which HyP3 passes as one space-separated string, or as None when unset.
 
     Args:
-        subset_string: input string with the subset coordinates.
+        text: The argument's text.
 
     Returns:
-        subset_list: List of coordinates.
+        The items, empty when unset.
     """
-    subset_string = subset_string.replace('None', '').strip()
-    subset_list = [coord for coord in subset_string.split(' ') if coord]
-    return subset_list
+    return text.replace('None', '').split()
 
 
 def parse_subset(subset: list[list[str]] | None) -> list[float] | None:
     """Flatten a parsed --subset argument to its four coordinates, or None when absent or blank.
 
     Args:
-        subset: The argparse value of --subset (type nullable_subset_list, nargs '*').
+        subset: The argparse value of --subset (type nullable_list, nargs '*').
 
     Returns:
         [LON_MIN, LAT_MIN, LON_MAX, LAT_MAX], or None.
@@ -30,5 +28,5 @@ def parse_subset(subset: list[list[str]] | None) -> list[float] | None:
     if not values:
         return None
     if len(values) != 4:
-        raise ValueError('The number of coordinates is not four')
+        raise ValueError('--subset takes four coordinates: LON_MIN LAT_MIN LON_MAX LAT_MAX')
     return values

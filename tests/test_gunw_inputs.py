@@ -1,7 +1,7 @@
 import numpy as np
 import xarray as xr
 
-from hyp3_isce3.crop_tropo import crop_tropo
+from hyp3_isce3.gunw.inputs import crop_tropo
 
 
 def _global_model():

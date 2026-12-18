@@ -10,7 +10,7 @@ from isce3.math import offsets_polyfit
 from nisar.workflows import crossmul, dense_offsets, helpers, ionosphere, rubbersheet
 from osgeo import gdal
 
-from hyp3_isce3 import isce3_fast, process
+from hyp3_isce3.gunw import isce3_fast, process
 
 
 def test_polyfit_offsets_matches_isce3():

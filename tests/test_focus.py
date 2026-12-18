@@ -1,6 +1,4 @@
 import contextlib
-import shutil
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import ClassVar
 
@@ -9,12 +7,13 @@ import yaml
 from nisar.mixed_mode import PolChannelSet
 
 import hyp3_isce3
-from hyp3_isce3.focus import inputs
-from hyp3_isce3.focus.process import get_config, only_polarizations
+from hyp3_isce3.focus import runconfig
+from hyp3_isce3.focus.process import only_polarizations
+from hyp3_isce3.focus.runconfig import get_config
 
 
 L0B = 'NISAR_L0_PR_RRSD_032_128_D_161S_20261009T021028_20261009T021116_P05023_F_J_001'
-FALLBACK = Path(hyp3_isce3.__file__).parent / 'schemas' / 'rslc_fallback.yaml'
+FALLBACK = Path(hyp3_isce3.__file__).parent / 'schemas' / 'focus_fallback.yaml'
 ANCILLARIES = {
     'orbit': 'ORB.xml',
     'pointing': 'RP.xml',
@@ -24,22 +23,13 @@ ANCILLARIES = {
 }
 
 
-def test_decode_l0b_name():
-    l0b = inputs.decode_l0b_name(f'/some/dir/{L0B}.h5')
-    assert (l0b['cycle'], l0b['track'], l0b['direction'], l0b['crid']) == ('032', '128', 'D', 'P05023')
-    assert l0b['start_time'] == datetime(2026, 10, 9, 2, 10, 28, tzinfo=UTC)
-    assert l0b['end_time'] == datetime(2026, 10, 9, 2, 11, 16, tzinfo=UTC)
-
-
 def test_get_config_production_template(tmp_path):
     # Production template: frame times and track-frame geometry pass through; job paths and identity are ours.
-    template = Path(shutil.copy(FALLBACK, tmp_path / 'temp.yaml'))
-    runconfig = yaml.safe_load(template.read_text())
-    groups = runconfig['runconfig']['groups']
+    template = yaml.safe_load(FALLBACK.read_text())
+    groups = template['runconfig']['groups']
     groups['processing']['output_grid'].update(
         {'start_time': '2026-10-09T02:10:32Z', 'end_time': '2026-10-09T02:10:40Z'}
     )
-    template.write_text(yaml.safe_dump(runconfig))
 
     with contextlib.chdir(tmp_path):
         yaml_path = get_config(template, [f'{L0B}.h5'], ANCILLARIES, 'dem.tif')
@@ -63,14 +53,13 @@ def test_get_config_production_template(tmp_path):
     assert groups['geometry']['frame_number'] == 76
 
 
-def test_get_template_fallback(tmp_path, monkeypatch):
+def test_get_template_fallback(monkeypatch):
     # No production RSLC: the shipped template gets this L0B's frame geometry and an OD granule ID.
-    monkeypatch.setattr(inputs, 'find_production_runconfig', lambda name, frame: None)
-    monkeypatch.setattr(inputs, 'get_frame_polygon', lambda track, frame: '{"type": "Polygon"}')
+    monkeypatch.setattr(runconfig, 'find_production_runconfig', lambda name, frame: None)
+    monkeypatch.setattr(runconfig, 'get_frame_polygon', lambda track, frame: '{"type": "Polygon"}')
 
-    with contextlib.chdir(tmp_path):
-        template, is_production = inputs.get_template(L0B, 77)
-        groups = yaml.safe_load(template.read_text())['runconfig']['groups']
+    template, is_production = runconfig.get_template(L0B, 77)
+    groups = template['runconfig']['groups']
 
     assert not is_production
     assert groups['input_file_group']['input_file_path'] == [f'{L0B}.h5']

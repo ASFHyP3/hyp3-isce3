@@ -38,7 +38,7 @@ develop = [
 ]
 
 [project.entry-points.hyp3]
-gunw = "hyp3_isce3.process:main"
+gunw = "hyp3_isce3.gunw.process:main"
 focus_l0b = "hyp3_isce3.focus.process:main"
 
 [project.urls]
