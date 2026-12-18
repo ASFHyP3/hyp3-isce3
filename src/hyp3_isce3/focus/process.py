@@ -36,7 +36,7 @@ from hyp3_isce3.focus.subset import (
     to_datetime,
     write_skeleton,
 )
-from hyp3_isce3.process import download_yaml
+from hyp3_isce3.process import get_template_yaml
 
 
 log = logging.getLogger(__name__)
@@ -278,7 +278,9 @@ def _run_focus(
         #    the full-frame grid's multilook lattice so a subset GUNW matches a full-frame one. The lattice
         #    uses the looks of the GUNW runconfig the GUNW workflow will pick for this frame.
         l0b = decode_l0b_name(l0b_name)
-        gunw_yaml = download_yaml(f'{l0b["track"]}_{l0b["direction"]}_{frame:03d}')
+        # Frequency A bandwidth in MHz, from the mode the L0Bs share.
+        bandwidth_mhz = round(nisar_focus.get_bands(geometry.common_mode)['A'].width / 1e6)
+        gunw_yaml = get_template_yaml(f'{l0b["track"]}_{l0b["direction"]}_{frame:03d}', bandwidth_mhz)
         output_grid = output_grid_for_aoi(cfg, subset, geometry, gunw_yaml)
         gunw_yaml.unlink()
         runconfig['runconfig']['groups']['processing']['output_grid'].update(output_grid)
