@@ -139,9 +139,6 @@ requests = ">=2.0"
 scipy = ">=1.0"
 utm = "*"
 xarray = "*"
-# Compilers, for the snaphu pip build
-cxx-compiler = "*"
-gfortran = "*"
 numba = "*"
 scikit-image = "*"
 rioxarray="*"
@@ -150,23 +147,35 @@ ruamel = "*"
 yamale = "*"
 backoff = "*"
 pysolid = "*"
-# For PyCharm IDE integration
-pixi-pycharm = ">=0.0.8,<0.0.9"
 
 
+# conda-forge has pyre and snaphu for every platform but linux-aarch64.
 [tool.pixi.target.linux-64.dependencies]
 pyre = "*"
+snaphu = "*"
+
+[tool.pixi.target.osx-64.dependencies]
+pyre = "*"
+snaphu = "*"
+
+[tool.pixi.target.osx-arm64.dependencies]
+pyre = "*"
+snaphu = "*"
 
 [tool.pixi.target.linux-aarch64.pypi-dependencies]
 pyre = "*"
 
-[tool.pixi.target.osx-64.dependencies]
-pyre = "*"
+# On linux-aarch64 snaphu is built from source with pip (the install-snaphu task), which needs compilers.
+[tool.pixi.target.linux-aarch64.dependencies]
+cxx-compiler = "*"
+gfortran = "*"
 
-[tool.pixi.target.osx-arm64.dependencies]
-pyre = "*"
+[tool.pixi.target.linux-aarch64.tasks.install-snaphu]
+cmd = "pip install snaphu --no-cache-dir"
+env = { SKBUILD_STRICT_CONFIG = "0", CMAKE_ARGS = "-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types" }
 
 [tool.pixi.pypi-dependencies]
+hyp3_isce3 = { path = ".", editable = true }
 whirlwind-insar = ">=0.10.0"
 raider = {git = "https://github.com/dbekaert/RAiDER.git", rev = "v0.5.3"}
 
@@ -179,9 +188,8 @@ cuda = "12"
 
 # Only what the focus path imports; the gpu environment skips the default feature (InSAR stack, git pypi deps).
 [tool.pixi.feature.gpu.dependencies]
-isce3 = { version = "0.25.23", build = "*cuda*" }
+isce3 = { version = "0.25.23.*", build = "*cuda*" }
 python = "3.12.*"
-pip = "*"
 asf_search = "*"
 earthaccess = "*"
 gdal = ">=3"
@@ -191,16 +199,8 @@ hyp3lib = ">=4,<5"
 pyyaml = "*"
 shapely = "*"
 
-[tool.pixi.feature.gpu.tasks.install-editable-gpu]
-cmd = [
-    "python",
-    "-m",
-    "pip",
-    "install",
-    "--no-deps",
-    "-e",
-    ".",
-]
+[tool.pixi.feature.gpu.pypi-dependencies]
+hyp3_isce3 = { path = ".", editable = true }
 
 [tool.pixi.feature.pycharm.dependencies]
 pixi-pycharm = "*"
@@ -220,29 +220,15 @@ py312 = { features = ["develop", "py312"]}
 py313 = { features = ["develop", "py313"]}
 py314 = { features = ["develop", "py314"], solve-group = "default"}
 gpu = { features = ["gpu"], no-default-feature = true }
+# The Docker image: no test, lint or IDE packages. Solved with default, so it is what the tests ran on.
+production = { features = [], solve-group = "default" }
 
-
-[tool.pixi.tasks.install-snaphu]
-cmd = "pip install snaphu --no-cache-dir"
-env = { SKBUILD_STRICT_CONFIG = "0", CMAKE_ARGS = "-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types" }
-
-[tool.pixi.tasks.install-editable]
-cmd = [
-    "python",
-    "-m",
-    "pip",
-    "install",
-    "-e",
-    ".",
-]
-depends-on = ["install-snaphu"]
 
 [tool.pixi.tasks.tests]
 cmd = [
     "pytest",
     "--cov=hyp3_isce3",
 ]
-depends-on = ["install-editable"]
 
 [tool.pixi.tasks.mypy]
 cmd = [
@@ -251,4 +237,3 @@ cmd = [
     "--exclude",
     "build"
 ]
-depends-on = ["install-editable"]
