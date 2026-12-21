@@ -1,12 +1,11 @@
-# Fallback GUNW runconfig for a 40 MHz frequency A.
+# Fallback GUNW runconfig for a 40 MHz frequency A, solid earth.
 #
 # Used when:
-#   no production GUNW of this bandwidth exists on the requested frame
-#   the bandwidth has no fallback file of its own
+#   no production GUNW of this bandwidth exists on the requested frame, and its science target is solid earth
 #
 # Source:
-#   production runconfig of NISAR_L2_PR_GUNW_004_118_D_070_006_4000_SH_20251106T092752_20251106T092827_20251130T092753_20251130T092828_P05023_F_F_J_001
-#   which production built from s3://nisar-static-repo/LSAR_PARAMETER_SET/05020/INSAR/NISAR_ParameterSet_INSAR_20000101_solid_earth_cpu_40_05_v0.1.yaml
+#   production runconfig of NISAR_L2_PR_GUNW_033_139_D_091_035_4000_SH_20261021T203740_20261021T203744_20261114T203741_20261114T203745_P05036_N_P_J_001
+#   which production built from s3://nisar-static-repo/LSAR_PARAMETER_SET/05036/INSAR/NISAR_ParameterSet_INSAR_20000101_solid_earth_cpu_40_05_v0.1.yaml
 #
 # Changed from the source:
 #   geocode and radar_grid_cubes output_epsg and corners blanked (they are frame-specific)
@@ -25,35 +24,36 @@ runconfig:
         pge_name_group:
             pge_name: INSAR_L_PGE
         input_file_group:
-            reference_rslc_file: 
-                /data/work/jobs/2026/08/08/05/42/SCIFLO_INSAR__pcm_r05.02.2_pge_r05.02.3-network_pair_006_118_070_full_individual_L_40_DH_05_DH_0_state-config-20260808T053533.316536Z/NISAR_L1_PR_RSLC_004_118_D_070_4005_DHDH_A_20251106T092752_20251106T092827_P05023_N_F_J_001.h5
-            secondary_rslc_file: 
-                /data/work/jobs/2026/08/08/05/42/SCIFLO_INSAR__pcm_r05.02.2_pge_r05.02.3-network_pair_006_118_070_full_individual_L_40_DH_05_DH_0_state-config-20260808T053533.316536Z/NISAR_L1_PR_RSLC_006_118_D_070_4005_DHDH_A_20251130T092753_20251130T092828_P05023_F_F_J_001.h5
+            reference_rslc_file:
+                /data/work/jobs/2026/11/24/04/52/SCIFLO_INSAR__release-r05.03.5-network_pair_035_139_091_partial_individual_L_40_DH_05_DH_33_state-config-20261124T001946.684748Z/NISAR_L1_PR_RSLC_033_139_D_091_4005_DHDH_A_20261021T203740_20261021T203744_P05036_N_P_J_001.h5
+            secondary_rslc_file:
+                /data/work/jobs/2026/11/24/04/52/SCIFLO_INSAR__release-r05.03.5-network_pair_035_139_091_partial_individual_L_40_DH_05_DH_33_state-config-20261124T001946.684748Z/NISAR_L1_PR_RSLC_035_139_D_091_4005_DHDH_A_20261114T203741_20261114T203745_P05036_N_P_J_001.h5
             qa_gunw_input_file: output/product.h5
         dynamic_ancillary_file_group:
-            dem_file: 
-                /data/work/jobs/2026/08/08/05/42/SCIFLO_INSAR__pcm_r05.02.2_pge_r05.02.3-network_pair_006_118_070_full_individual_L_40_DH_05_DH_0_state-config-20260808T053533.316536Z/dem.vrt
-            dem_file_description: Digital Elevation Model (DEM) for the 
-                NASA-ISRO NISAR mission, version 1.2, based on the Copernicus 
-                DEM 30-m (2023_1), referenced to the WGS84 ellipsoid. This 
-                digital elevation model (DEM) was prepared at the Jet Propulsion
-                Laboratory, California Institute of Technology, under contract 
-                with the National Aeronautics and Space Administration, using 
-                the Copernicus DEM 30-m COP-DEM_GLO-30-DGED/2023_1 model, 
-                provided by the European Space Agency (ESA). The Copernicus DEM 
-                30-m was produced using Copernicus WorldDEM-30  DLR e.V. 
-                2010-2014 and  Airbus Defence and Space GmbH 2014-2018 provided 
-                under COPERNICUS by the European Union and ESA; all rights 
-                reserved. The organizations in charge of the NISAR mission or 
-                the Copernicus programme by law or by delegation do not incur 
-                any liability for any use of the Copernicus WorldDEM-30. Users, 
-                including those who redistribute, adapt, modify, or combine the 
-                data contained in this DEM, must comply with the terms of the 
-                Copernicus DEM 30-m License Agreement. For additional 
+            dem_file:
+                /data/work/jobs/2026/11/24/04/52/SCIFLO_INSAR__release-r05.03.5-network_pair_035_139_091_partial_individual_L_40_DH_05_DH_33_state-config-20261124T001946.684748Z/dem.vrt
+            dem_file_description: Modified Copernicus Digital Elevation Model
+                for the NASA-ISRO NISAR mission, version 1.3, based on the
+                Copernicus DEM 30-m (2023_1), referenced to the WGS 84 ellipsoid
+                and provided in geographic coordinates (EPSG:4326). This digital
+                elevation model (DEM) was prepared at the Jet Propulsion
+                Laboratory, California Institute of Technology, under contract
+                with the National Aeronautics and Space Administration, using
+                the Copernicus DEM 30-m COP-DEM_GLO-30-DGED/2023_1 model
+                provided by the European Space Agency (ESA). The Copernicus DEM
+                30-m was produced using Copernicus WorldDEM-30  DLR e.V.
+                2010-2014 and  Airbus Defence and Space GmbH 2014-2018 provided
+                under COPERNICUS by the European Union and ESA; all rights
+                reserved. The organizations in charge of the NISAR mission or
+                the Copernicus programme by law or by delegation do not incur
+                any liability for any use of the Copernicus WorldDEM-30. Users,
+                including those who redistribute, adapt, modify, or combine the
+                data contained in this DEM, must comply with the terms of the
+                Copernicus DEM 30-m License Agreement. For additional
                 information, please refer to https://doi.org/10.5067/NIDEM-1 and
                 https://doi.org/10.5270/ESA-c5d3d65.
-            water_mask_file: 
-                /data/work/jobs/2026/08/08/05/42/SCIFLO_INSAR__pcm_r05.02.2_pge_r05.02.3-network_pair_006_118_070_full_individual_L_40_DH_05_DH_0_state-config-20260808T053533.316536Z/WATERMASK.vrt
+            water_mask_file:
+                /data/work/jobs/2026/11/24/04/52/SCIFLO_INSAR__release-r05.03.5-network_pair_035_139_091_partial_individual_L_40_DH_05_DH_33_state-config-20261124T001946.684748Z/WATERMASK.vrt
             water_mask_file_description: 'Water Mask for the NASA-ISRO NISAR mission
                 version 0.5, derived through analysis and processing of multiple input
                 datasets, referenced to the WGS84 ellipsoid. Water mask derived at
@@ -68,41 +68,39 @@ runconfig:
                 owners; NISAR mission organizations assume no liability for use of
                 this product.'
             orbit_files:
-                reference_orbit_file: 
-                    /data/work/jobs/2026/08/08/05/42/SCIFLO_INSAR__pcm_r05.02.2_pge_r05.02.3-network_pair_006_118_070_full_individual_L_40_DH_05_DH_0_state-config-20260808T053533.316536Z/NISAR_ANC_J_PR_MOE_20251107T131235_20251105T205942_20251107T025942.xml
-                secondary_orbit_file: 
-                    /data/work/jobs/2026/08/08/05/42/SCIFLO_INSAR__pcm_r05.02.2_pge_r05.02.3-network_pair_006_118_070_full_individual_L_40_DH_05_DH_0_state-config-20260808T053533.316536Z/NISAR_ANC_J_PR_MOE_20251202T032226_20251129T205942_20251201T025942.xml
+                reference_orbit_file:
+                secondary_orbit_file:
             troposphere_weather_model_files:
-        # ECMWF locations: reference: s3://nisar-ecmwf/preprocessed/20251106/A2A3/, secondary: s3://nisar-ecmwf/preprocessed/20251130/A2A3/
-                reference_troposphere_file: 
-                    /data/work/jobs/2026/08/08/05/42/SCIFLO_INSAR__pcm_r05.02.2_pge_r05.02.3-network_pair_006_118_070_full_individual_L_40_DH_05_DH_0_state-config-20260808T053533.316536Z/ECMWF_TROP_202511061200_202511061200_1.nc
-                secondary_troposphere_file: 
-                    /data/work/jobs/2026/08/08/05/42/SCIFLO_INSAR__pcm_r05.02.2_pge_r05.02.3-network_pair_006_118_070_full_individual_L_40_DH_05_DH_0_state-config-20260808T053533.316536Z/ECMWF_TROP_202511301200_202511301200_1.nc
-            tec_file: 
-                /data/work/jobs/2026/08/08/05/42/SCIFLO_INSAR__pcm_r05.02.2_pge_r05.02.3-network_pair_006_118_070_full_individual_L_40_DH_05_DH_0_state-config-20260808T053533.316536Z/NISAR_ANC_TEC_20251107T211843_20251105T230002_20251106T235952_s014.json
+        # ECMWF locations: reference: s3://nisar-ecmwf/preprocessed/20261021/A2A3/, secondary: s3://nisar-ecmwf/preprocessed/20261114/A2A3/
+                reference_troposphere_file:
+                    /data/work/jobs/2026/11/24/04/52/SCIFLO_INSAR__release-r05.03.5-network_pair_035_139_091_partial_individual_L_40_DH_05_DH_33_state-config-20261124T001946.684748Z/ECMWF_TROP_202610211800_202610211800_1.nc
+                secondary_troposphere_file:
+                    /data/work/jobs/2026/11/24/04/52/SCIFLO_INSAR__release-r05.03.5-network_pair_035_139_091_partial_individual_L_40_DH_05_DH_33_state-config-20261124T001946.684748Z/ECMWF_TROP_202611141800_202611141800_1.nc
+            tec_file:
+                /data/work/jobs/2026/11/24/04/52/SCIFLO_INSAR__release-r05.03.5-network_pair_035_139_091_partial_individual_L_40_DH_05_DH_33_state-config-20261124T001946.684748Z/NISAR_ANC_TEC_20261022T210620_20261020T230002_20261021T235952_s015.json
         primary_executable:
             product_type: GUNW
             product_version:
-                rifg_version: 1.0.11
-                roff_version: 1.0.11
-                runw_version: 1.0.11
-                goff_version: 1.0.11
-                gunw_version: 1.0.11
+                rifg_version: 1.0.20
+                roff_version: 1.0.20
+                runw_version: 1.0.20
+                goff_version: 1.0.20
+                gunw_version: 1.0.20
             product_doi:
-                rifg_doi: 10.5067/NIL1RIFG-P1
-                roff_doi: 10.5067/NIL1ROFF-P1
-                runw_doi: 10.5067/NIL1RUNW-P1
-                goff_doi: 10.5067/NIL2GOFF-P1
-                gunw_doi: 10.5067/NIL2GUNW-P1
-            composite_release_id: P05023
+                rifg_doi: 10.5067/NIL1RIFG-V1
+                roff_doi: 10.5067/NIL1ROFF-V1
+                runw_doi: 10.5067/NIL1RUNW-V1
+                goff_doi: 10.5067/NIL2GOFF-V1
+                gunw_doi: 10.5067/NIL2GUNW-V1
+            composite_release_id: P05036
             processing_type: PR
-            product_accuracy: F
+            product_accuracy: N
             urgent_request_id:
             processing_center: J
-            static_layers_data_access: 
+            static_layers_data_access:
                 https://nisar-services.earthdata.nasa.gov/redirect/NISAR_L2_STATIC/{granule_id}.h5
-            partial_granule_id: 
-                NISAR_{Level}_PR_{ProductType}_004_118_D_070_006_{MODE}_{PO}_{RefStartDateTime}_{RefEndDateTime}_{SecStartDateTime}_{SecEndDateTime}_P05023_F_F_J_001
+            partial_granule_id:
+                NISAR_{Level}_PR_{ProductType}_033_139_D_091_035_{MODE}_{PO}_{RefStartDateTime}_{RefEndDateTime}_{SecStartDateTime}_{SecEndDateTime}_P05036_N_P_J_001
         product_path_group:
             product_path: output
             scratch_path: scratch
@@ -112,8 +110,8 @@ runconfig:
         debug_level_group:
             debug_switch: false
         processing:
-      #s3://nisar-static-repo/LSAR_PARAMETER_SET/05020/INSAR/NISAR_ParameterSet_INSAR_20000101_solid_earth_cpu_40_05_v0.1.yaml was used to generate this runconfig.
-      #s3://nisar-static-repo/PRODUCT_VERSION/NISAR_ProductVersion_20260629_v1.0.21.yaml is the location of the product version file.
+      #s3://nisar-static-repo/LSAR_PARAMETER_SET/05036/INSAR/NISAR_ParameterSet_INSAR_20000101_solid_earth_cpu_40_05_v0.1.yaml was used to generate this runconfig.
+      #s3://nisar-static-repo/PRODUCT_VERSION/NISAR_ProductVersion_20261116_v1.0.31.yaml is the location of the product version file.
             input_subset:
                 list_of_frequencies:
                     A: [HH]
@@ -179,6 +177,17 @@ runconfig:
                     filling_outlier_threshold: 3.5
                     filling_outlier_min_scale: 0.0
                     filling_outlier_mad_scale_factor: 1.4826
+                qfsp_correction:
+                    enabled: true
+                    background_order: 2
+                    template_smooth_win: 3
+                    inner_shrink: 2
+                    outer_feather: 10
+                    background_crit_value: 5.0
+                    background_max_iterations: 50
+                    background_max_samples: 20000
+                    background_minimum_quality: 0.05
+                    debug_flag: false
             dense_offsets:
                 enabled: true
                 window_range: 64
@@ -193,8 +202,22 @@ runconfig:
                 enabled: false
             rubbersheet:
                 enabled: true
+                threshold: 3
+                interpolation_method: idw
+                subswath_mask_apply_enabled: true
+                mask_refine_min_neighbors: 0
+                azimuth_offset_filter:
+                    offsets_filter: mean
+                    kernel_size: 31
+                fill_smoothed:
+                    iterations: 15
+                    kernel_size: 13
+                idw_interpolation:
+                    power: 2
+                    number: 100
+                    radius: 200
                 polyfitting:
-                    enabled: true
+                    enabled: false
                     degree: 2
                     critical_value: 0.1
                     samples_along_range: 200
@@ -210,9 +233,17 @@ runconfig:
                 preprocess_wrapped_phase:
                     enabled: true
                     mask:
-                        mask_type: subswath_mask
+                        mask_type:
+                        - subswath_mask
+                algorithm: snaphu
+                snaphu:
+                    min_conncomp_frac: 0.0001
                 bridge:
                     enabled: true
+            tec_correction:
+                ignore_invalid_topside_tec: true
+                polyfit_tec_profile: true
+                num_sigma: 1.5
         worker:
             internet_access: false
             gpu_enabled: false

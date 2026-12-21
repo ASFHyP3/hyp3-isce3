@@ -1,6 +1,7 @@
 """Build the isce3 GUNW runconfig, kept apart from process.py so the focus workflow can use it without the InSAR stack."""
 
 import logging
+import re
 from pathlib import Path
 
 import asf_search as asf
@@ -15,6 +16,9 @@ asf.constants.INTERNAL.CMR_TIMEOUT = 90
 
 
 log = logging.getLogger(__name__)
+
+# Science targets in the names of production's GUNW parameter sets, and in the names of our shipped runconfigs.
+TARGETS = {'solid_earth': 'solid_earth', 'mountain_glaciers': 'mountain_glacier', 'ice_sheets': 'ice_sheet'}
 
 # Runconfig settings a user may override with --runconfig-overrides: key path under runconfig.groups ->
 # allowed values. Keep this to settings that do not change the run time.
@@ -153,8 +157,11 @@ def get_gunw_template(frame: str, bandwidth_mhz: int) -> dict:
     """Read a production GUNW runconfig for a frame and bandwidth, or a fallback when there is none.
 
     Production parameter sets (multilook looks, dense offsets, ionosphere filter) differ by the
-    frequency A bandwidth, and one frame can hold GUNWs of several bandwidths, so only a GUNW of
-    the pair's own bandwidth is used as the template.
+    frequency A bandwidth and by the frame's science target (solid earth, mountain glaciers or ice
+    sheets), and one frame can hold GUNWs of several bandwidths. So only a GUNW of the pair's own
+    bandwidth is used as the template. Without one, a shipped runconfig of the pair's bandwidth and
+    the frame's target is used: the target is read from a production GUNW of another bandwidth on
+    the frame, or without any, guessed from the polarization of the frame's production RSLCs.
 
     The subset focus calls this too, so it snaps to the same multilook looks this workflow will use.
 
@@ -169,30 +176,50 @@ def get_gunw_template(frame: str, bandwidth_mhz: int) -> dict:
         results = search_nisar('L2', 'GUNW', granule_name=f'*{frame}*')
     except ValueError:
         results = []
-    # Keep the frame's GUNWs of this bandwidth.
+    # The frame's GUNWs, newest release first, and those of this bandwidth.
     gunws = [result.data_links()[0].split('/')[-2] for result in results]
-    gunws = [gunw for gunw in gunws if decode_name(gunw, 'GUNW')['bandwidth_mhz'] == bandwidth_mhz]
-    if not gunws:
-        # No production GUNW of this bandwidth on the frame; use a shipped runconfig instead.
-        schemas = Path(hyp3_isce3.__file__).parent / 'schemas'
-        fallback = schemas / f'gunw_fallback_{bandwidth_mhz:02d}.yaml'
-        if not fallback.exists():
-            # Production makes no GUNW at this bandwidth (e.g. 5 MHz), so there is no parameter set for it.
-            log.warning(f'No GUNW parameter set for a {bandwidth_mhz} MHz frequency A; using the 40 MHz one.')
-            fallback = schemas / 'gunw_fallback_40.yaml'
-        log.warning(f'No production {bandwidth_mhz} MHz GUNW found for frame {frame}; using {fallback.name}.')
-        return yaml.safe_load(fallback.read_text())
-    # The search lists the newest release first.
-    res = asf.granule_search(gunws[0])
-    yaml_url = res.find_urls(pattern=r'.yaml')[0]
-    tmp_yaml = Path('temp.yaml')
-    # asf_search skips the download if the file exists, so clear any leftover from a failed run.
-    tmp_yaml.unlink(missing_ok=True)
-    asf.download_url(url=yaml_url, path='./', filename=tmp_yaml.name)
+    same_bandwidth = [gunw for gunw in gunws if decode_name(gunw, 'GUNW')['bandwidth_mhz'] == bandwidth_mhz]
 
-    runconfig = yaml.safe_load(tmp_yaml.read_text())
-    tmp_yaml.unlink()
-    return runconfig
+    production = ''
+    if gunws:
+        # Download the runconfig of a GUNW of this bandwidth, or else of any GUNW on the frame.
+        res = asf.granule_search((same_bandwidth or gunws)[0])
+        yaml_url = res.find_urls(pattern=r'.yaml')[0]
+        tmp_yaml = Path('temp.yaml')
+        # asf_search skips the download if the file exists, so clear any leftover from a failed run.
+        tmp_yaml.unlink(missing_ok=True)
+        asf.download_url(url=yaml_url, path='./', filename=tmp_yaml.name)
+        production = tmp_yaml.read_text()
+        tmp_yaml.unlink()
+    if same_bandwidth:
+        return yaml.safe_load(production)
+
+    # No production GUNW of this bandwidth on the frame; use a shipped runconfig instead.
+    # A production runconfig names its parameter set in a comment, e.g. ..._INSAR_20000101_ice_sheets_fast_cpu_40_05_...
+    named = re.search(r'NISAR_ParameterSet_INSAR_\d+_([a-z]+_[a-z]+)_', production)
+    if named and named.group(1) in TARGETS:
+        target = TARGETS[named.group(1)]
+    else:
+        # No GUNW on the frame names a target. Production's ice sheet modes are HH only at 40 and 77 MHz
+        # (SH in an RSLC name), so the frame is an ice sheet one if its production RSLCs of this bandwidth are.
+        try:
+            rslcs = [
+                decode_name(rslc['umm']['GranuleUR'], 'RSLC')
+                for rslc in search_nisar('L1', 'RSLC', granule_name=f'*{frame}*')
+            ]
+        except ValueError:
+            rslcs = []
+        polarizations = {rslc['polarizations'][:2] for rslc in rslcs if rslc['bandwidth_mhz'] == bandwidth_mhz}
+        target = 'ice_sheet' if polarizations == {'SH'} and bandwidth_mhz in (40, 77) else 'solid_earth'
+    schemas = Path(hyp3_isce3.__file__).parent / 'schemas'
+    # The file for this bandwidth and target, else another target of this bandwidth, else the 40 MHz one
+    # (production has no parameter set for some bandwidths, e.g. 5 MHz has only a solid earth file of ours).
+    names = [f'gunw_{bandwidth_mhz:02d}MHz_{name}.yaml' for name in (target, 'solid_earth', 'ice_sheet')] + [
+        'gunw_40MHz_solid_earth.yaml'
+    ]
+    fallback = next(schemas / name for name in names if (schemas / name).exists())
+    log.warning(f'No production {bandwidth_mhz} MHz GUNW found for frame {frame}; using {fallback.name}.')
+    return yaml.safe_load(fallback.read_text())
 
 
 def fit_template_to_rslcs(runconfig: dict, reference: dict[str, list[str]], secondary: dict[str, list[str]]) -> None:

@@ -236,7 +236,7 @@ def test_get_gunw_template_fallback(monkeypatch):
 
     monkeypatch.setattr(runconfig, 'search_nisar', no_gunw)
     template = get_gunw_template('019_A_011', 40)
-    fallback = Path(runconfig.__file__).parents[1] / 'schemas' / 'gunw_fallback_40.yaml'
+    fallback = Path(runconfig.__file__).parents[1] / 'schemas' / 'gunw_40MHz_solid_earth.yaml'
     assert template == yaml.safe_load(fallback.read_text())
     groups = template['runconfig']['groups']
     assert groups['processing']['geocode']['output_epsg'] is None
