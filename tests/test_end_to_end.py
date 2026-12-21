@@ -246,7 +246,9 @@ def test_gunw_random_recent_pair(tmp_path, monkeypatch):
     scenes = [reference['umm']['GranuleUR'], secondary['umm']['GranuleUR']]
     print(f'pair: {scenes} subset: {subset}')
     monkeypatch.chdir(tmp_path)
-    check_gunw(process.process_isce3(scenes[0], scenes[1], subset=subset))
+    with skip_if_asf_down():
+        zip_path = process.process_isce3(scenes[0], scenes[1], subset=subset)
+    check_gunw(zip_path)
 
 
 @pytest.mark.weekly
@@ -280,5 +282,6 @@ def test_focus_random_recent_l0b(tmp_path, monkeypatch):
     polarization = 'VV' if name['polarizations'][1] == 'V' else 'HH'
     print(f'l0b: {holding[0]} frame: {name["frame"]} polarization: {polarization} subset: {subset}')
     monkeypatch.chdir(tmp_path)
-    zip_path = focus_process.process_focus(holding[0], int(name['frame']), [polarization], subset, GPU)
+    with skip_if_asf_down():
+        zip_path = focus_process.process_focus(holding[0], int(name['frame']), [polarization], subset, GPU)
     check_rslc(zip_path, polarization)
