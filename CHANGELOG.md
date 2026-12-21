@@ -9,6 +9,7 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [0.6.0]
 
 ### Added
+- `--runconfig-overrides KEY=VALUE ...` changes settings of the production runconfig a run is built from. Only listed settings are accepted, starting with `processing.rubbersheet.polyfitting.enabled`, which switches between rubbersheeting with the dense offsets (`false`) and the polynomial fit (`true`). Without it a run follows the production runconfig as before.
 - A monthly `Update pixi lock` GitHub workflow re-solves `pixi.lock` to the newest versions `pyproject.toml` allows, runs the stored end-to-end GUNW test on them, and opens a pull request that lists what changed and says whether the test passed. isce3 stays at its pin.
 - A weekly `Update isce3` GitHub workflow opens a pull request when conda-forge has a newer isce3 release built for every supported platform and Python version.
 - Before cropping or processing, both RSLCs are checked for the polarizations the runconfig processes, including any the ionosphere correction lists for itself. A pair may now differ in polarization mode (e.g. a dual-pol production RSLC with an HH-only refocus) as long as both hold every processed polarization.
@@ -28,6 +29,8 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - isce3 is installed from conda-forge (pinned to 0.25.23) instead of being built from source at a pinned commit (0.25.17 plus a version bump), which removes the compile from the Docker build and from `pixi install`, along with the packages only that compile needed (eigen, gtest, fftw, pybind11, pkgconfig). Products follow isce3 0.25.23: product specification 1.6.0, per-polarization `validDataMask` layers, and updated mask values.
 - With `--subset`, the reference and secondary scenes are staged in parallel processes, the RSLC crops start as soon as the skeletons, DEM and runconfig exist, and the crops hold only the polarizations the runconfig processes.
 - `process.py` is split into smaller modules. The GUNW workflow is now in `hyp3_isce3.gunw`, next to `hyp3_isce3.focus`, and the code they share is in `inputs.py`, `grid.py` and `names.py`. Functions that download an input are named `get_*`. `schemas/rslc_fallback.yaml` is now `schemas/focus_fallback.yaml`.
+- Exact-name CMR lookups (`find_rslc`, `find_l0b`, ancillary files named by the runconfig) search by `granule_ur`, so they no longer carry the wildcard pattern option.
+- The orbit search asks CMR for the orbit files covering the scene's time window and picks the best type (POE, MOE, NOE, FOE) from their names, instead of one wildcard name search per type.
 
 ### Fixed
 - A `--subset` without exactly four numbers now gives a usage error instead of a traceback.
