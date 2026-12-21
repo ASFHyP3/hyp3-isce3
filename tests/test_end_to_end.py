@@ -43,7 +43,7 @@ STORED_DATA = os.environ.get(
 
 
 # A server error from ASF, which means ASF is down rather than our code being wrong.
-ASF_DOWN = re.compile(r'\b50[234]\b[^\n]*?(earthdata|asf)', re.IGNORECASE)
+ASF_DOWN = re.compile(r'\b50[234]\b[^\n]*?(earthdata|asf)[^\n]*', re.IGNORECASE)
 
 
 @contextmanager
