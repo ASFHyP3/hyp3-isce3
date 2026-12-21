@@ -46,9 +46,11 @@ def get_orbit(scene_name: str) -> str:
     scene = decode_name(scene_name, 'RSLC')
     start_date, end_date = scene['start_time'], scene['end_time']
     temporal = (start_date.strftime('%Y-%m-%d %H:%M:%S'), end_date.strftime('%Y-%m-%d %H:%M:%S'))
+    # One search by time alone; the orbit type is picked here since a wildcard name search is slow in CMR.
+    granules = earthaccess.search_data(short_name=short_name, temporal=temporal)
     # Most to least accurate: precise, medium, near-real-time, then forecast orbit ephemeris.
     for orbit_type in ('POE', 'MOE', 'NOE', 'FOE'):
-        results = earthaccess.search_data(short_name=short_name, granule_name=f'*{orbit_type}*', temporal=temporal)
+        results = [granule for granule in granules if orbit_type in granule['umm']['GranuleUR']]
         if results:
             break
     else:

@@ -357,7 +357,28 @@ def test_main_makes_local_rslc_paths_absolute(tmp_path, monkeypatch):
     (tmp_path / 'refocused.h5').touch()
     monkeypatch.chdir(tmp_path)
     called: dict = {}
-    monkeypatch.setattr(process, 'process_isce3', lambda g1, g2, subset: called.update(granules=[g1, g2]))
+    monkeypatch.setattr(
+        process, 'process_isce3', lambda g1, g2, subset, runconfig_overrides: called.update(granules=[g1, g2])
+    )
     monkeypatch.setattr('sys.argv', ['gunw', 'refocused.h5', 'NISAR_L1_PR_RSLC_a_granule_name'])
     process.main()
     assert called['granules'] == [str((tmp_path / 'refocused.h5').resolve()), 'NISAR_L1_PR_RSLC_a_granule_name']
+
+
+def test_parse_runconfig_overrides():
+    key = 'processing.rubbersheet.polyfitting.enabled'
+    # HyP3 hands a list over as one space-separated string, and an unset one as None
+    assert runconfig.parse_runconfig_overrides([[f'{key}=false']]) == {key: False}
+    assert runconfig.parse_runconfig_overrides([[]]) == {}
+    assert runconfig.parse_runconfig_overrides(None) == {}
+    with pytest.raises(ValueError, match='cannot be overridden'):
+        runconfig.parse_runconfig_overrides([['processing.geocode.x_posting=1']])
+    with pytest.raises(ValueError, match='cannot be set'):
+        runconfig.parse_runconfig_overrides([[f'{key}=1']])
+
+
+def test_apply_runconfig_overrides():
+    template = _make_template()
+    runconfig.apply_runconfig_overrides(template, {'processing.rubbersheet.polyfitting.enabled': False})
+    processing = template['runconfig']['groups']['processing']
+    assert processing['rubbersheet']['polyfitting']['enabled'] is False

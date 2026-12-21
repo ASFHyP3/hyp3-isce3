@@ -60,7 +60,7 @@ def test_get_ancillary_by_name_takes_the_named_file(monkeypatch):
     # The granule can hold other files beside the one asked for.
     monkeypatch.setattr(inputs.earthaccess, 'download', lambda results: ['data/cal.yaml.md5', 'data/cal.yaml'])
     assert inputs.get_ancillary_by_name('NISAR_ANC_AUX', 'cal.yaml') == 'data/cal.yaml'
-    assert searched == {'short_name': 'NISAR_ANC_AUX', 'granule_name': 'cal'}
+    assert searched == {'short_name': 'NISAR_ANC_AUX', 'granule_ur': 'cal'}
     with pytest.raises(RuntimeError, match='other.yaml not found'):
         inputs.get_ancillary_by_name('NISAR_ANC_AUX', 'other.yaml')
 

@@ -16,6 +16,13 @@ asf.constants.INTERNAL.CMR_TIMEOUT = 90
 
 log = logging.getLogger(__name__)
 
+# Runconfig settings a user may override with --runconfig-overrides: key path under runconfig.groups ->
+# allowed values. Keep this to settings that do not change the run time.
+RUNCONFIG_OVERRIDES: dict[str, list] = {
+    # False runs rubbersheet from the interpolated dense offsets; True fits a polynomial to them
+    'processing.rubbersheet.polyfitting.enabled': [True, False],
+}
+
 
 def get_config(
     reference_path: str,
@@ -298,3 +305,46 @@ def check_polarizations(
                 f'The runconfig processes every frequency{letter} polarization, but the reference holds '
                 f'{reference_pols} and the secondary holds {secondary_pols}'
             )
+
+
+def parse_runconfig_overrides(items: list[list[str]] | None) -> dict[str, object]:
+    """Check --runconfig-overrides against the allowed settings and return them as key -> value.
+
+    Args:
+        items: The argparse value of --runconfig-overrides (type nullable_list, nargs '*'):
+            strings formatted like key.path=value, the value written as yaml.
+
+    Returns:
+        overrides: Runconfig key path under runconfig.groups -> the value to set.
+
+    Raises:
+        ValueError: When a key is not in RUNCONFIG_OVERRIDES or its value is not one it allows.
+    """
+    overrides = {}
+    for item in [item for sublist in items or [] for item in sublist]:
+        key, _, text = item.partition('=')
+        value = yaml.safe_load(text)
+        if key not in RUNCONFIG_OVERRIDES:
+            raise ValueError(f'{key} cannot be overridden; the settings that can are {sorted(RUNCONFIG_OVERRIDES)}')
+        # compare the type too, so 1 does not pass for True
+        if not any(type(value) is type(allowed) and value == allowed for allowed in RUNCONFIG_OVERRIDES[key]):
+            raise ValueError(f'{key} cannot be set to {text!r}; allowed values are {RUNCONFIG_OVERRIDES[key]}')
+        overrides[key] = value
+    return overrides
+
+
+def apply_runconfig_overrides(runconfig: dict, overrides: dict[str, object]) -> None:
+    """Set the overrides in the production runconfig, in place, before any step reads it.
+
+    Args:
+        runconfig: The template runconfig (from :func:`get_gunw_template`), edited in place.
+        overrides: Runconfig key path under runconfig.groups -> value, from :func:`parse_runconfig_overrides`.
+    """
+    for key, value in overrides.items():
+        *parents, leaf = key.split('.')
+        # walk down to the group holding the setting, creating groups the production runconfig leaves out
+        group = runconfig['runconfig']['groups']
+        for name in parents:
+            group = group.setdefault(name, {})
+        group[leaf] = value
+        log.info(f'Runconfig override: {key} = {value}')

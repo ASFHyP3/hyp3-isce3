@@ -31,18 +31,24 @@ def test_get_rslc_downloads_the_h5(monkeypatch):
 
 def test_get_orbit_takes_the_most_accurate_type_and_newest_file(monkeypatch):
     searched = []
+    # No precise orbit yet for this scene: a forecast and two medium ones.
+    granules = [{'umm': {'GranuleUR': name}} for name in ('FOE_1', 'MOE_1', 'MOE_2')]
 
-    def search_data(short_name, granule_name, temporal):
-        searched.append((granule_name, temporal))
-        # No precise orbit yet for this scene, two medium ones.
-        return ['older', 'newer'] if granule_name == '*MOE*' else []
+    def search_data(short_name, temporal):
+        searched.append(temporal)
+        return granules
 
+    downloaded = []
     monkeypatch.setattr(inputs.earthaccess, 'search_data', search_data)
-    monkeypatch.setattr(inputs.earthaccess, 'download', lambda results: [Path('MOE_2.xml'), Path('MOE_1.xml')])
+    monkeypatch.setattr(
+        inputs.earthaccess,
+        'download',
+        lambda results: downloaded.extend(results) or [Path('MOE_2.xml'), Path('MOE_1.xml')],
+    )
     assert inputs.get_orbit(SCENE) == 'MOE_2.xml'
-    # Precise is tried first, and the search stops at the first type found; the times are the scene's.
-    scene_times = ('2025-11-22 02:46:18', '2025-11-22 02:46:52')
-    assert searched == [('*POE*', scene_times), ('*MOE*', scene_times)]
+    # One search over the scene's times, and only the medium orbits are downloaded.
+    assert searched == [('2025-11-22 02:46:18', '2025-11-22 02:46:52')]
+    assert downloaded == granules[1:]
 
 
 def test_get_orbit_not_found(monkeypatch):
