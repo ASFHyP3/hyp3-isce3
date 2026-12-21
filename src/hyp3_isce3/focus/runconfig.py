@@ -93,7 +93,7 @@ def get_template(l0b_name: str, frame: int) -> tuple[dict, bool]:
     return runconfig, False
 
 
-def get_config(runconfig: dict, l0b_paths: list[str], ancillaries: dict, dem_path: str) -> Path:
+def get_config(runconfig: dict, l0b_paths: list[str], ancillaries: dict, dem_path: str, gpu: bool = True) -> Path:
     """Create the focus runconfig from a production (or fallback) RSLC runconfig.
 
     The template supplies every processing setting, the frame geometry and output times, and the
@@ -105,6 +105,7 @@ def get_config(runconfig: dict, l0b_paths: list[str], ancillaries: dict, dem_pat
         l0b_paths: Local paths of the L0B files, in the template's order.
         ancillaries: Local path of each ancillary file, keyed by runconfig field.
         dem_path: Path of the DEM file.
+        gpu: Focus on the GPU; False uses isce3's much slower CPU path.
 
     Returns:
         yaml_file: Path of the configuration file.
@@ -138,8 +139,8 @@ def get_config(runconfig: dict, l0b_paths: list[str], ancillaries: dict, dem_pat
     fields[2], fields[-2] = 'OD', 'A'
     executable['partial_granule_id'] = '_'.join(fields)
 
-    # isce3 raises if no CUDA device is found, so a job landing on a CPU node fails immediately.
-    groups['worker'] = {'gpu_enabled': True, 'gpu_id': 0}
+    # With the GPU on, isce3 raises if no CUDA device is found, so a job landing on a CPU node fails immediately.
+    groups['worker'] = {'gpu_enabled': gpu, 'gpu_id': 0}
 
     yaml_file = Path('focus.yaml')
     yaml_file.write_text(yaml.safe_dump(runconfig, sort_keys=False))

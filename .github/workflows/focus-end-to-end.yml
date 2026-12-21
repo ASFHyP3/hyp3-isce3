@@ -1,0 +1,39 @@
+name: Focus end-to-end test
+
+# Focuses a small Cerro Prieto box from ASF on pull requests that change the focus code, see tests/test_end_to_end.py.
+# It takes about 25 minutes and close to all of the runner's 16 GB, so it does not run on every pull request.
+
+on:
+  pull_request:
+    paths:
+      - src/hyp3_isce3/focus/**
+      - tests/test_end_to_end.py
+      - .github/workflows/focus-end-to-end.yml
+
+jobs:
+  focus:
+    # Pull requests from forks and Dependabot get no secrets, so they have no Earthdata login.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          environments: py312
+
+      - name: Write the Earthdata login for the downloads
+        env:
+          EARTHDATA_USERNAME: ${{ secrets.EARTHDATA_LOGIN_USER }}
+          EARTHDATA_PASSWORD: ${{ secrets.EARTHDATA_LOGIN_PASSWORD }}
+        run: |
+          echo "machine urs.earthdata.nasa.gov login $EARTHDATA_USERNAME password $EARTHDATA_PASSWORD" > ~/.netrc
+          chmod 600 ~/.netrc
+
+      # The runner has no GPU, so the focus uses isce3's CPU path.
+      # time -v prints the wall time and peak memory at the end of the log.
+      - run: /usr/bin/time -v pixi run -e py312 tests -s -m asf -k test_focus_cerro_prieto_from_asf

@@ -1,3 +1,5 @@
+"""Tests for the streamed AOI focus (hyp3_isce3.focus.subset)."""
+
 from bisect import bisect_left, bisect_right
 from datetime import UTC, datetime
 from types import SimpleNamespace

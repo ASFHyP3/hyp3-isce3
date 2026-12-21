@@ -1,0 +1,41 @@
+name: GUNW end-to-end test
+
+# Makes the README Erta Ale GUNW from ASF on pull requests that change the GUNW code, see tests/test_end_to_end.py.
+# It takes about 6 minutes.
+
+on:
+  pull_request:
+    paths:
+      - src/hyp3_isce3/gunw/**
+      # GUNW-only code that lives outside gunw/.
+      - src/hyp3_isce3/crop_rslc.py
+      - src/hyp3_isce3/schemas/gunw_fallback_*.yaml
+      - tests/test_end_to_end.py
+      - .github/workflows/gunw-end-to-end.yml
+
+jobs:
+  gunw:
+    # Pull requests from forks and Dependabot get no secrets, so they have no Earthdata login.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          environments: py312
+
+      - name: Write the Earthdata login for the downloads
+        env:
+          EARTHDATA_USERNAME: ${{ secrets.EARTHDATA_LOGIN_USER }}
+          EARTHDATA_PASSWORD: ${{ secrets.EARTHDATA_LOGIN_PASSWORD }}
+        run: |
+          echo "machine urs.earthdata.nasa.gov login $EARTHDATA_USERNAME password $EARTHDATA_PASSWORD" > ~/.netrc
+          chmod 600 ~/.netrc
+
+      # time -v prints the wall time and peak memory at the end of the log.
+      - run: /usr/bin/time -v pixi run -e py312 tests -s -m asf -k test_gunw_erta_ale_from_asf
