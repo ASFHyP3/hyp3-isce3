@@ -1,10 +1,4 @@
-"""Tests for hyp3_isce3.crop_rslc.
-
-The geo2rdr-based window solve (`aoi_to_radar_window`) needs a real orbit, so it
-is not unit-tested here; instead the pure index math (`_padded_slice`) is tested
-directly and the writer (`crop_rslc`) against a synthetic RSLC. These tests don't
-call isce3, though importing the module does (isce3/nisar are imported at top).
-"""
+"""Tests for the RSLC crop on a synthetic RSLC (hyp3_isce3.crop_rslc); the geo2rdr window solve needs a real orbit."""
 
 import logging
 from pathlib import Path
@@ -590,3 +584,39 @@ def test_local_rslc_is_its_own_skeleton(tmp_path):
     assert crop_mod.stream_skeleton(str(local)) == local
     with crop_mod.open_remote_rslc(str(local)) as f:
         assert f['science/LSAR/identification/granuleId'][()] == b'NISAR_L1_OD_RSLC_local'
+
+
+def test_crop_streamed_names_a_local_crop_by_its_file_stem(tmp_path, monkeypatch):
+    # The crop of a local RSLC goes in the run folder under the file's own name, not beside the source.
+    source = tmp_path / 'source' / 'NISAR_L1_OD_RSLC_local.h5'
+    source.parent.mkdir()
+    with h5py.File(source, 'w') as f:
+        f['science/LSAR/identification/granuleId'] = b'NISAR_L1_OD_RSLC_local'
+    written: dict = {}
+    monkeypatch.setattr(crop_mod, 'SLC', lambda hdf5file: None)
+    monkeypatch.setattr(crop_mod, 'aoi_to_radar_window', lambda *args, **looks: 'window')
+    monkeypatch.setattr(crop_mod, 'get_polarizations', lambda slc: {'frequencyA': ['HH', 'HV'], 'frequencyB': ['HH']})
+    monkeypatch.setattr(crop_mod, 'find_rslc', lambda name: pytest.fail('searched CMR for a local file'))
+    monkeypatch.setattr(
+        crop_mod, 'crop_rslc_from_handle', lambda src, dst, window, keep: written.update(src=src.filename, keep=keep)
+    )
+    monkeypatch.chdir(tmp_path)
+
+    out = crop_mod.crop_streamed(
+        str(source), str(source), [0, 0, 1, 1], 'dem.tif', az_looks=1, rg_looks=1, polarizations=['HH']
+    )
+    assert out == 'NISAR_L1_OD_RSLC_local.h5'
+    # It is read from the local file, and holds only the polarizations asked for.
+    assert written == {'src': str(source), 'keep': {'frequencyA': ['HH'], 'frequencyB': ['HH']}}
+
+
+@pytest.mark.parametrize(
+    'lon,lat,epsg',
+    [(40.7, 13.6, 32637), (-106.9, 38.9, 32613), (-70.6, -33.4, 32719), (166.7, -77.8, 32758)],
+)
+def test_get_epsg_code_is_the_utm_zone_of_the_frame_center(monkeypatch, lon, lat, epsg):
+    from shapely.geometry import box
+
+    frame = box(lon - 1, lat - 1, lon + 1, lat + 1)
+    monkeypatch.setattr(crop_mod.stage_dem, 'determine_polygon', lambda path, bbox, bbox_epsg: (frame, None))
+    assert crop_mod.get_epsg_code('unused.h5') == epsg

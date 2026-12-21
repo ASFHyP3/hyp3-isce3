@@ -1,8 +1,4 @@
-"""Issue 46: the runconfig template a pair gets, per radar mode.
-
-The modes are the RSLC mode and polarization name fields found in one 12-day cycle of
-NISAR_L1_RSLC_PROVISIONAL_V1 (8 to 20 August 2026), plus 4000 and 2000, which are rare.
-"""
+"""Tests for the runconfig template a pair gets, per radar mode (issue 46)."""
 
 from pathlib import Path
 
@@ -13,6 +9,7 @@ from hyp3_isce3.gunw import runconfig
 from hyp3_isce3.gunw.runconfig import get_processed_polarizations
 
 
+# The modes found in one 12-day cycle of NISAR_L1_RSLC_PROVISIONAL_V1 (8 to 20 August 2026), plus the rare 4000 and 2000.
 # RSLC name fields <bandwidth A><bandwidth B>_<polarization A><polarization B>, 00 / NA = band absent.
 MODES = [
     '4005_DHDH',
@@ -269,3 +266,31 @@ def test_fallback_target_from_another_bandwidth(monkeypatch, tmp_path, parameter
     template = runconfig.get_gunw_template('034_A_038', bandwidth)
     assert template == yaml.safe_load((SCHEMAS / expected).read_text())
     assert not (tmp_path / 'temp.yaml').exists()
+
+
+@pytest.mark.parametrize('fallback', sorted(path.name for path in SCHEMAS.glob('gunw_*MHz_*.yaml')))
+def test_fallback_runconfig_passes_the_isce3_schema(tmp_path, monkeypatch, fallback):
+    # isce3 checks the runconfig against its own schema at the start of a run, so a release that changes
+    # the schema would stop every pair that uses a fallback.
+    import yamale
+    from nisar.workflows import helpers
+
+    monkeypatch.chdir(tmp_path)
+    scene = 'NISAR_L1_PR_RSLC_005_172_A_008_2005_DHDH_A_20251122T024618_20251122T024652_X05007_N_F_J_001'
+    template = yaml.safe_load((SCHEMAS / fallback).read_text())
+    yaml_path = runconfig.get_config(
+        f'{scene}.h5',
+        f'{scene}.h5',
+        'a.xml',
+        'b.xml',
+        'a.nc',
+        'b.nc',
+        'dem.tif',
+        'tec.json',
+        'water.tif',
+        template,
+        subset_utm=None,
+        output_epsg=32637,
+    )
+    schema = yamale.make_schema(f'{helpers.WORKFLOW_SCRIPTS_DIR}/schemas/insar.yaml', parser='ruamel')
+    yamale.validate(schema, yamale.make_data(str(yaml_path), parser='ruamel'))
