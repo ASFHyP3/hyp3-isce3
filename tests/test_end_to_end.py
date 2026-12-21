@@ -2,10 +2,12 @@
 
 import os
 import random
+import re
 import shutil
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -40,6 +42,31 @@ STORED_DATA = os.environ.get(
 )
 
 
+# A server error from ASF, which means ASF is down rather than our code being wrong.
+ASF_DOWN = re.compile(r'\b50[234]\b[^\n]*?(earthdata|asf)', re.IGNORECASE)
+
+
+@contextmanager
+def skip_if_asf_down():
+    """Skip the test, with a warning on GitHub, when it fails on an ASF server error."""
+    try:
+        yield
+    except Exception as error:
+        # Search the error and its causes: a download failing in a worker process arrives as its traceback text.
+        messages = []
+        cause: BaseException | None = error
+        while cause is not None:
+            messages.append(str(cause))
+            cause = cause.__cause__ or cause.__context__
+        match = ASF_DOWN.search('\n'.join(messages))
+        if match is None:
+            raise
+        # The warning shows on the run's summary page; the check itself passes as skipped.
+        if os.environ.get('GITHUB_ACTIONS'):
+            print(f'::warning title=ASF unavailable::{match.group(0)}')
+        pytest.skip(f'ASF server error: {match.group(0)}')
+
+
 def check_gunw(zip_path: Path) -> Path:
     """Check the zip holds the product and its runconfig, and every unwrapped layer has usable values."""
     gunw_path = zip_path.with_suffix('.h5')
@@ -64,7 +91,9 @@ def check_gunw(zip_path: Path) -> Path:
 def test_gunw_erta_ale_from_asf(tmp_path, monkeypatch):
     # The README pair with everything downloaded from ASF; needs an Earthdata login.
     monkeypatch.chdir(tmp_path)
-    check_gunw(process.process_isce3(ERTA_ALE[0], ERTA_ALE[1], subset=ERTA_ALE_SUBSET))
+    with skip_if_asf_down():
+        zip_path = process.process_isce3(ERTA_ALE[0], ERTA_ALE[1], subset=ERTA_ALE_SUBSET)
+    check_gunw(zip_path)
 
 
 def download_stored(folder: Path) -> None:
@@ -162,7 +191,8 @@ def check_rslc(zip_path: Path, polarization: str) -> None:
 def test_focus_cerro_prieto_from_asf(tmp_path, monkeypatch):
     # The README L0B with everything streamed or downloaded from ASF; needs an Earthdata login.
     monkeypatch.chdir(tmp_path)
-    zip_path = focus_process.process_focus(CERRO_PRIETO_L0B, CERRO_PRIETO_FRAME, ['HH'], CERRO_PRIETO_SUBSET, GPU)
+    with skip_if_asf_down():
+        zip_path = focus_process.process_focus(CERRO_PRIETO_L0B, CERRO_PRIETO_FRAME, ['HH'], CERRO_PRIETO_SUBSET, GPU)
     check_rslc(zip_path, 'HH')
 
 

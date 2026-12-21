@@ -39,12 +39,13 @@ def test_get_orbit_takes_the_most_accurate_type_and_newest_file(monkeypatch):
         return granules
 
     downloaded = []
+
+    def download(results):
+        downloaded.extend(results)
+        return [Path('MOE_2.xml'), Path('MOE_1.xml')]
+
     monkeypatch.setattr(inputs.earthaccess, 'search_data', search_data)
-    monkeypatch.setattr(
-        inputs.earthaccess,
-        'download',
-        lambda results: downloaded.extend(results) or [Path('MOE_2.xml'), Path('MOE_1.xml')],
-    )
+    monkeypatch.setattr(inputs.earthaccess, 'download', download)
     assert inputs.get_orbit(SCENE) == 'MOE_2.xml'
     # One search over the scene's times, and only the medium orbits are downloaded.
     assert searched == [('2025-11-22 02:46:18', '2025-11-22 02:46:52')]
