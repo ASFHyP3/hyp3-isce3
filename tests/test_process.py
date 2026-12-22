@@ -1,3 +1,5 @@
+"""Tests for the GUNW runconfig, product name and pair handling (hyp3_isce3.gunw)."""
+
 from pathlib import Path
 
 import pytest
@@ -234,7 +236,7 @@ def test_get_gunw_template_fallback(monkeypatch):
 
     monkeypatch.setattr(runconfig, 'search_nisar', no_gunw)
     template = get_gunw_template('019_A_011', 40)
-    fallback = Path(runconfig.__file__).parents[1] / 'schemas' / 'gunw_fallback_40.yaml'
+    fallback = Path(runconfig.__file__).parents[1] / 'schemas' / 'gunw_40MHz_solid_earth.yaml'
     assert template == yaml.safe_load(fallback.read_text())
     groups = template['runconfig']['groups']
     assert groups['processing']['geocode']['output_epsg'] is None
@@ -339,3 +341,44 @@ def test_get_config_wraps_single_mask_type(monkeypatch, tmp_path):
 
     written = yaml.safe_load(yaml_file.read_text())['runconfig']['groups']['processing']['phase_unwrap']
     assert written['preprocess_wrapped_phase']['mask']['mask_type'] == ['subswath_mask']
+
+
+def test_earlier_granule_first():
+    earlier = 'NISAR_L1_PR_RSLC_005_172_A_008_2005_DHDH_A_20251122T024618_20251122T024652_X05007_N_F_J_001'
+    later = 'NISAR_L1_PR_RSLC_006_172_A_008_2005_DHDH_A_20251204T024618_20251204T024653_X05007_N_F_J_001'
+    # The earlier acquisition is the reference whichever order they are given in, as names or as local paths.
+    assert process.earlier_granule_first(later, earlier) == (earlier, later)
+    assert process.earlier_granule_first(earlier, later) == (earlier, later)
+    assert process.earlier_granule_first(f'/data/{later}.h5', earlier) == (earlier, f'/data/{later}.h5')
+
+
+def test_main_makes_local_rslc_paths_absolute(tmp_path, monkeypatch):
+    # The run changes into its own folder, so a relative path to a local RSLC would stop resolving.
+    (tmp_path / 'refocused.h5').touch()
+    monkeypatch.chdir(tmp_path)
+    called: dict = {}
+    monkeypatch.setattr(
+        process, 'process_isce3', lambda g1, g2, subset, runconfig_overrides, fast: called.update(granules=[g1, g2])
+    )
+    monkeypatch.setattr('sys.argv', ['gunw', 'refocused.h5', 'NISAR_L1_PR_RSLC_a_granule_name'])
+    process.main()
+    assert called['granules'] == [str((tmp_path / 'refocused.h5').resolve()), 'NISAR_L1_PR_RSLC_a_granule_name']
+
+
+def test_parse_runconfig_overrides():
+    key = 'processing.rubbersheet.polyfitting.enabled'
+    # HyP3 hands a list over as one space-separated string, and an unset one as None
+    assert runconfig.parse_runconfig_overrides([[f'{key}=false']]) == {key: False}
+    assert runconfig.parse_runconfig_overrides([[]]) == {}
+    assert runconfig.parse_runconfig_overrides(None) == {}
+    with pytest.raises(ValueError, match='cannot be overridden'):
+        runconfig.parse_runconfig_overrides([['processing.geocode.x_posting=1']])
+    with pytest.raises(ValueError, match='cannot be set'):
+        runconfig.parse_runconfig_overrides([[f'{key}=1']])
+
+
+def test_apply_runconfig_overrides():
+    template = _make_template()
+    runconfig.apply_runconfig_overrides(template, {'processing.rubbersheet.polyfitting.enabled': False})
+    processing = template['runconfig']['groups']['processing']
+    assert processing['rubbersheet']['polyfitting']['enabled'] is False

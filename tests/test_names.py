@@ -1,3 +1,5 @@
+"""Tests for reading NISAR granule names (hyp3_isce3.names)."""
+
 from datetime import UTC, datetime
 
 import pytest

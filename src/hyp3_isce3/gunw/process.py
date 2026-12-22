@@ -27,11 +27,14 @@ from hyp3_isce3.grid import get_multilook_looks
 from hyp3_isce3.gunw import isce3_fast
 from hyp3_isce3.gunw.inputs import get_tropo
 from hyp3_isce3.gunw.runconfig import (
+    RUNCONFIG_OVERRIDES,
+    apply_runconfig_overrides,
     check_polarizations,
     fit_template_to_rslcs,
     get_config,
     get_gunw_template,
     get_processed_polarizations,
+    parse_runconfig_overrides,
 )
 from hyp3_isce3.inputs import get_orbit, get_rslc, get_tec, mosaic_tiles
 from hyp3_isce3.names import decode_name
@@ -91,7 +94,11 @@ def get_product_id(reference_scene: str, secondary_scene: str) -> str:
 
 
 def process_isce3(
-    reference_scene: str, secondary_scene: str, subset: list[float] | None = None, fast: bool = False
+    reference_scene: str,
+    secondary_scene: str,
+    subset: list[float] | None = None,
+    runconfig_overrides: dict[str, object] | None = None,
+    fast: bool = False,
 ) -> Path:
     """Run the isce3 InSAR workflow to produce a GUNW for a pair of RSLCs.
 
@@ -102,6 +109,7 @@ def process_isce3(
         reference_scene: Name of one input scene (ordered internally against the other).
         secondary_scene: Name of the other input scene.
         subset: Optional WGS84 bounding box [lon_min, lat_min, lon_max, lat_max] to subset the output GUNW.
+        runconfig_overrides: Runconfig settings to change, from :func:`parse_runconfig_overrides`.
         fast: Run isce3 through :func:`hyp3_isce3.gunw.isce3_fast.fast_run`, which is quicker but whose
             products are not bit-identical to the standard run's.
 
@@ -115,7 +123,7 @@ def process_isce3(
     run_dir = Path(product_id).resolve()
     run_dir.mkdir(exist_ok=True)
     with contextlib.chdir(run_dir):
-        yaml_path = stage_pair(reference_scene, secondary_scene, subset)
+        yaml_path = stage_pair(reference_scene, secondary_scene, subset, runconfig_overrides)
         gunw_path = run_insar(yaml_path, fast)
         # Name the product by the granule ID isce3 wrote into it, which follows the NISAR GUNW
         # filename convention: isce3 derives the GUNW mode and polarization codes from the RSLCs'
@@ -140,13 +148,19 @@ def _init_staging_worker() -> None:
     earthaccess.login()
 
 
-def stage_pair(reference_scene: str, secondary_scene: str, subset: list[float] | None) -> Path:
+def stage_pair(
+    reference_scene: str,
+    secondary_scene: str,
+    subset: list[float] | None,
+    runconfig_overrides: dict[str, object] | None = None,
+) -> Path:
     """Download and crop the inputs of a pair and write its runconfig, all in the current directory.
 
     Args:
         reference_scene: Name of the reference (earlier) scene.
         secondary_scene: Name of the secondary (later) scene.
         subset: Optional WGS84 bounding box [lon_min, lat_min, lon_max, lat_max] to subset the output GUNW.
+        runconfig_overrides: Runconfig settings to change, from :func:`parse_runconfig_overrides`.
 
     Returns:
         yaml_path: Path of the runconfig naming the staged inputs.
@@ -185,6 +199,8 @@ def stage_pair(reference_scene: str, secondary_scene: str, subset: list[float] |
         reference_pols = get_polarizations(SLC(hdf5file=reference_path))
         secondary_pols = get_polarizations(SLC(hdf5file=secondary_path))
         fit_template_to_rslcs(runconfig, reference_pols, secondary_pols)
+        if runconfig_overrides:
+            apply_runconfig_overrides(runconfig, runconfig_overrides)
         # Stop here, before the crops, if either RSLC lacks a polarization the runconfig processes.
         listed, polarizations = get_processed_polarizations(runconfig)
         check_polarizations(reference_pols, secondary_pols, listed)
@@ -297,6 +313,13 @@ def main() -> None:
         help='Optional WGS84 bounding box to subset the output GUNW (LON_MIN LAT_MIN LON_MAX LAT_MAX)',
     )
     parser.add_argument(
+        '--runconfig-overrides',
+        # HyP3 passes a list as one space-separated string, and an unset one as None, like --subset
+        type=nullable_list,
+        nargs='*',
+        help=f'isce3 runconfig settings to change, as KEY=VALUE. Allowed keys: {sorted(RUNCONFIG_OVERRIDES)}',
+    )
+    parser.add_argument(
         '--fast',
         # HyP3 job specs can only pass a value, so this is --fast true rather than a bare flag
         type=string_is_true,
@@ -315,12 +338,15 @@ def main() -> None:
     try:
         # checked here so a bad value stops the run before anything is downloaded
         args.subset = parse_subset(args.subset)
+        runconfig_overrides = parse_runconfig_overrides(args.runconfig_overrides)
     except ValueError as error:
         parser.error(str(error))
 
     # process_isce3 orders the pair itself (earlier acquisition becomes the reference).
     granule_1, granule_2 = args.granules
-    product_file = process_isce3(granule_1, granule_2, subset=args.subset, fast=args.fast)
+    product_file = process_isce3(
+        granule_1, granule_2, subset=args.subset, runconfig_overrides=runconfig_overrides, fast=args.fast
+    )
 
     if args.bucket:
         upload_file_to_s3(product_file, args.bucket, args.bucket_prefix)

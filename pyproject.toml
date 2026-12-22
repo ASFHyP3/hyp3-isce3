@@ -49,6 +49,13 @@ Documentation = "https://hyp3-docs.asf.alaska.edu"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 script_launch_mode = "subprocess"
+# The end-to-end tests are slow and need logins, so they only run when asked for with -m.
+addopts = "-m 'not asf and not stored and not weekly'"
+markers = [
+    "asf: end-to-end run downloading from ASF (needs an Earthdata login)",
+    "stored: end-to-end run on inputs stored in S3 (needs AWS credentials)",
+    "weekly: end-to-end run of a random recent RSLC pair from ASF",
+]
 
 [tool.setuptools]
 include-package-data = true

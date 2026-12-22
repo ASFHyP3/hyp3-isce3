@@ -1,3 +1,5 @@
+"""Tests for the command line argument helpers in hyp3_isce3.cli."""
+
 import pytest
 
 from hyp3_isce3.cli import nullable_list, parse_subset

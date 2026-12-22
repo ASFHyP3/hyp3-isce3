@@ -1,3 +1,5 @@
+"""Tests for cropping the weather model (hyp3_isce3.gunw.inputs)."""
+
 import numpy as np
 import xarray as xr
 

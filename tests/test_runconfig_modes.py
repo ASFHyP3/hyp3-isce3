@@ -1,8 +1,6 @@
-"""Issue 46: the runconfig template a pair gets, per radar mode.
+"""Tests for the runconfig template a pair gets, per radar mode (issue 46)."""
 
-The modes are the RSLC mode and polarization name fields found in one 12-day cycle of
-NISAR_L1_RSLC_PROVISIONAL_V1 (8 to 20 August 2026), plus 4000 and 2000, which are rare.
-"""
+from pathlib import Path
 
 import pytest
 import yaml
@@ -11,6 +9,7 @@ from hyp3_isce3.gunw import runconfig
 from hyp3_isce3.gunw.runconfig import get_processed_polarizations
 
 
+# The modes found in one 12-day cycle of NISAR_L1_RSLC_PROVISIONAL_V1 (8 to 20 August 2026), plus the rare 4000 and 2000.
 # RSLC name fields <bandwidth A><bandwidth B>_<polarization A><polarization B>, 00 / NA = band absent.
 MODES = [
     '4005_DHDH',
@@ -194,3 +193,104 @@ def test_production_runconfig_looks_match_bandwidth(monkeypatch, tmp_path, gunw_
     assert looks == PRODUCTION_LOOKS[bandwidth]
     # The downloaded file is cleaned up once read.
     assert not (tmp_path / 'temp.yaml').exists()
+
+
+SCHEMAS = Path(runconfig.__file__).parents[1] / 'schemas'
+
+
+@pytest.mark.parametrize(
+    'bandwidth,rslc_modes,expected',
+    [
+        (40, ['4005_DHDH'], 'gunw_40MHz_solid_earth.yaml'),
+        (40, ['4005_SHSH'], 'gunw_40MHz_ice_sheet.yaml'),  # production's ice sheet modes are HH only
+        (40, ['4005_SHSH', '4005_DHDH'], 'gunw_40MHz_solid_earth.yaml'),  # not every 40 MHz RSLC is HH only
+        (40, ['7700_SHNA'], 'gunw_40MHz_solid_earth.yaml'),  # the HH only RSLCs are of another bandwidth
+        (40, [], 'gunw_40MHz_solid_earth.yaml'),  # no production RSLC on the frame
+        (77, ['7700_SHNA'], 'gunw_77MHz_ice_sheet.yaml'),
+        (20, ['2005_SHSH'], 'gunw_20MHz_solid_earth.yaml'),  # HH only at 20 MHz is a solid earth mode
+        (5, ['0505_SVSH'], 'gunw_05MHz_solid_earth.yaml'),
+        (60, [], 'gunw_40MHz_solid_earth.yaml'),  # a bandwidth with no shipped runconfig
+    ],
+)
+def test_fallback_target_without_production_gunw(monkeypatch, bandwidth, rslc_modes, expected):
+    # With no production GUNW on the frame, the science target is guessed from the frame's production RSLCs.
+    def search(level, product, **query):
+        if product == 'GUNW' or not rslc_modes:
+            raise ValueError('no granules')
+        times = '20260601T000000_20260601T000030'
+        return [
+            {'umm': {'GranuleUR': f'NISAR_L1_PR_RSLC_023_034_A_038_{mode}_A_{times}_P05036_N_F_J_001'}}
+            for mode in rslc_modes
+        ]
+
+    monkeypatch.setattr(runconfig, 'search_nisar', search)
+    template = runconfig.get_gunw_template('034_A_038', bandwidth)
+    assert template == yaml.safe_load((SCHEMAS / expected).read_text())
+
+
+@pytest.mark.parametrize(
+    'parameter_set,bandwidth,expected',
+    [
+        ('mountain_glaciers_cpu_40_05', 20, 'gunw_20MHz_mountain_glacier.yaml'),
+        ('ice_sheets_fast_cpu_80_00', 40, 'gunw_40MHz_ice_sheet.yaml'),
+        ('solid_earth_cpu_20_05', 40, 'gunw_40MHz_solid_earth.yaml'),
+        ('ice_sheets_cpu_40_05', 20, 'gunw_20MHz_solid_earth.yaml'),  # no 20 MHz ice sheets runconfig
+        ('solid_earth_cpu_40_05', 77, 'gunw_77MHz_ice_sheet.yaml'),  # no 77 MHz solid earth runconfig
+    ],
+)
+def test_fallback_target_from_another_bandwidth(monkeypatch, tmp_path, parameter_set, bandwidth, expected):
+    # A frame whose only production GUNW is of another bandwidth: its parameter set names the frame's target.
+    monkeypatch.chdir(tmp_path)
+    # The frame's GUNW is of the bandwidth in its parameter set's name (80 is the 77 MHz mode).
+    mode = {'20': '2000', '40': '4000', '80': '7700'}[parameter_set.split('_cpu_')[1][:2]]
+    name = f'NISAR_L2_PR_GUNW_023_034_A_038_029_{mode}_SH_{TIMES}_P05036_N_F_J_001'
+
+    class Gunw:
+        """A stand-in CMR result and asf_search result for the frame's production GUNW."""
+
+        def data_links(self) -> list[str]:
+            return [f'https://example.com/{name}/{name}.h5']
+
+        def find_urls(self, pattern: str) -> list[str]:
+            return [f'https://example.com/{name}/{name}.rc.yaml']
+
+    def download_runconfig(url: str, path: str, filename: str) -> None:
+        # Production names the parameter set in the runconfig's first comment line.
+        comment = f'#s3://nisar-static-repo/LSAR_PARAMETER_SET/05036/INSAR/NISAR_ParameterSet_INSAR_20000101_{parameter_set}_v0.1.yaml'
+        (tmp_path / filename).write_text(f'{comment} was used to generate this runconfig.\nrunconfig: {{}}\n')
+
+    monkeypatch.setattr(runconfig, 'search_nisar', lambda *args, **kwargs: [Gunw()])
+    monkeypatch.setattr(runconfig.asf, 'granule_search', lambda granule: Gunw())
+    monkeypatch.setattr(runconfig.asf, 'download_url', download_runconfig)
+
+    template = runconfig.get_gunw_template('034_A_038', bandwidth)
+    assert template == yaml.safe_load((SCHEMAS / expected).read_text())
+    assert not (tmp_path / 'temp.yaml').exists()
+
+
+@pytest.mark.parametrize('fallback', sorted(path.name for path in SCHEMAS.glob('gunw_*MHz_*.yaml')))
+def test_fallback_runconfig_passes_the_isce3_schema(tmp_path, monkeypatch, fallback):
+    # isce3 checks the runconfig against its own schema at the start of a run, so a release that changes
+    # the schema would stop every pair that uses a fallback.
+    import yamale
+    from nisar.workflows import helpers
+
+    monkeypatch.chdir(tmp_path)
+    scene = 'NISAR_L1_PR_RSLC_005_172_A_008_2005_DHDH_A_20251122T024618_20251122T024652_X05007_N_F_J_001'
+    template = yaml.safe_load((SCHEMAS / fallback).read_text())
+    yaml_path = runconfig.get_config(
+        f'{scene}.h5',
+        f'{scene}.h5',
+        'a.xml',
+        'b.xml',
+        'a.nc',
+        'b.nc',
+        'dem.tif',
+        'tec.json',
+        'water.tif',
+        template,
+        subset_utm=None,
+        output_epsg=32637,
+    )
+    schema = yamale.make_schema(f'{helpers.WORKFLOW_SCRIPTS_DIR}/schemas/insar.yaml', parser='ruamel')
+    yamale.validate(schema, yamale.make_data(str(yaml_path), parser='ruamel'))

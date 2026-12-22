@@ -23,6 +23,20 @@ python -m hyp3_isce3 \
   --subset 40.55 13.46 40.78 13.65
 ```
 
+A run uses the settings of the frame's production runconfig. A few of them can be changed with `--runconfig-overrides`, as a list of `KEY=VALUE` (no spaces inside an item):
+
+| Key | Values | Effect |
+|---|---|---|
+| `processing.rubbersheet.polyfitting.enabled` | `true`, `false` | `false` rubbersheets with the interpolated dense offsets; `true` fits a polynomial to them |
+
+```
+python -m hyp3_isce3 \
+  NISAR_L1_PR_RSLC_005_172_A_008_2005_DHDH_A_20251122T024618_20251122T024652_X05007_N_F_J_001 \
+  NISAR_L1_PR_RSLC_006_172_A_008_2005_DHDH_A_20251204T024618_20251204T024653_X05007_N_F_J_001 \
+  --subset 40.55 13.46 40.78 13.65 \
+  --runconfig-overrides processing.rubbersheet.polyfitting.enabled=false
+```
+
 ### Focusing an L0B
 
 `++process focus_l0b` focuses one frame of a NISAR L0B into an RSLC on a GPU. With `--subset`, only the
@@ -34,6 +48,8 @@ python -m hyp3_isce3 ++process focus_l0b \
   NISAR_L0_PR_RRSD_004_085_D_156S_20251104T023255_20251104T023345_P05023_F_J_001 \
   --frame 72 --subset -115.3 32.3 -115.1 32.5
 ```
+
+`--gpu false` focuses on the CPU instead, which is much slower and meant for machines without a GPU.
 
 ### Earthdata Login Credentials
 

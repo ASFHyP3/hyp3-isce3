@@ -242,7 +242,7 @@ def test_main_passes_fast_flag(monkeypatch, flag, fast):
     monkeypatch.setattr(process, 'process_isce3', lambda *args, **kwargs: calls.append(kwargs))
     monkeypatch.setattr(sys, 'argv', ['gunw', 'granule_a', 'granule_b', *flag])
     process.main()
-    assert calls == [{'subset': None, 'fast': fast}]
+    assert calls == [{'subset': None, 'runconfig_overrides': {}, 'fast': fast}]
 
 
 def test_use_whirlwind(tmp_path):

@@ -1,0 +1,51 @@
+name: Weekly end-to-end tests
+
+# A random recent GUNW pair and a random recent L0B focus from ASF, see tests/test_end_to_end.py. The known examples
+# run on pull requests instead, in gunw-end-to-end.yml and focus-end-to-end.yml.
+
+on:
+  schedule:
+    - cron: '0 14 * * 1'
+  workflow_dispatch:
+
+jobs:
+  end-to-end:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [gunw, focus]
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          environments: py312
+
+      - name: Write the Earthdata login for the downloads
+        env:
+          EARTHDATA_USERNAME: ${{ secrets.EARTHDATA_LOGIN_USER }}
+          EARTHDATA_PASSWORD: ${{ secrets.EARTHDATA_LOGIN_PASSWORD }}
+        run: |
+          echo "machine urs.earthdata.nasa.gov login $EARTHDATA_USERNAME password $EARTHDATA_PASSWORD" > ~/.netrc
+          chmod 600 ~/.netrc
+
+      # -s prints the random scenes and their seed in the log.
+      # The runner has no GPU, so the focus uses isce3's CPU path.
+      # time -v prints the wall time and peak memory at the end of the log.
+      - run: /usr/bin/time -v pixi run -e py312 tests -s -m weekly -k ${{ matrix.workflow }}
+
+      - name: Open an issue if the run failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --repo ${{ github.repository }} \
+            --title "Weekly end-to-end ${{ matrix.workflow }} test failed" \
+            --body "The weekly random ${{ matrix.workflow }} run failed: $RUN_URL. The log prints the scenes and PAIR_SEED to rerun it."

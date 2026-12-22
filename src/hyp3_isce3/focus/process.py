@@ -15,6 +15,7 @@ import numpy as np
 import shapely
 import yaml
 from hyp3lib.aws import upload_file_to_s3
+from hyp3lib.util import string_is_true
 from nisar.mixed_mode import PolChannelSet
 from nisar.products.readers.Raw import open_rrsd
 from nisar.products.readers.Raw.Raw import RawBase
@@ -136,7 +137,9 @@ def only_polarizations(polarizations: list[str] | None) -> Iterator[None]:
         PolChannelSet.from_raw = from_raw
 
 
-def stage_l0b(l0b_name: str, frame: int, subset: list[float] | None) -> tuple[Path, list[earthaccess.DataGranule]]:
+def stage_l0b(
+    l0b_name: str, frame: int, subset: list[float] | None, gpu: bool = True
+) -> tuple[Path, list[earthaccess.DataGranule]]:
     """Download the inputs of a focus and write its runconfig, all in the current directory.
 
     Args:
@@ -144,6 +147,7 @@ def stage_l0b(l0b_name: str, frame: int, subset: list[float] | None) -> tuple[Pa
         frame: Frame number to focus.
         subset: WGS84 bounding box to focus. When given, only a skeleton of the L0B is downloaded,
             which :func:`stage_subset` fills in.
+        gpu: Focus on the GPU; False uses isce3's much slower CPU path.
 
     Returns:
         yaml_path: Path of the runconfig naming the staged inputs.
@@ -184,7 +188,7 @@ def stage_l0b(l0b_name: str, frame: int, subset: list[float] | None) -> tuple[Pa
     # mosaic_tiles reads only the bounding box when one is given (the path argument is not used then).
     dem_path = mosaic_tiles('NISAR_DEM', l0b_paths[0], list(footprint.bounds), 'dem.tif')
 
-    return get_config(runconfig, l0b_paths, ancillaries, dem_path), l0b_granules
+    return get_config(runconfig, l0b_paths, ancillaries, dem_path, gpu), l0b_granules
 
 
 def stage_subset(
@@ -248,7 +252,7 @@ def run_focus(yaml_path: Path, polarizations: list[str] | None, reads: contextli
     Returns:
         output: Path of the RSLC h5 file.
     """
-    log.info(f'Running the isce3 focus workflow on the GPU, polarizations: {polarizations or "all"}')
+    log.info(f'Running the isce3 focus workflow, polarizations: {polarizations or "all"}')
     with only_polarizations(polarizations), reads:
         nisar_focus.focus(nisar_focus.load_config(str(yaml_path)), str(yaml_path))
 
@@ -259,7 +263,11 @@ def run_focus(yaml_path: Path, polarizations: list[str] | None, reads: contextli
 
 
 def process_focus(
-    l0b_name: str, frame: int, polarizations: list[str] | None = None, subset: list[float] | None = None
+    l0b_name: str,
+    frame: int,
+    polarizations: list[str] | None = None,
+    subset: list[float] | None = None,
+    gpu: bool = True,
 ) -> Path:
     """Focus one frame of an L0B into an RSLC.
 
@@ -272,6 +280,7 @@ def process_focus(
         polarizations: Only focus these polarizations (e.g. ['HH']); None focuses every channel.
         subset: Only focus this WGS84 bounding box [LON_MIN, LAT_MIN, LON_MAX, LAT_MAX], streaming
             just the pulses it needs; None focuses the whole frame from the downloaded L0B.
+        gpu: Focus on the GPU; False uses isce3's much slower CPU path.
 
     Returns:
         zip_path: Absolute path of the zip holding the RSLC h5 file and its runconfig.
@@ -279,7 +288,7 @@ def process_focus(
     run_dir = Path(f'{l0b_name}_F{frame:03d}').resolve()
     run_dir.mkdir(exist_ok=True)
     with contextlib.chdir(run_dir):
-        yaml_path, l0b_granules = stage_l0b(l0b_name, frame, subset)
+        yaml_path, l0b_granules = stage_l0b(l0b_name, frame, subset, gpu)
         reads: contextlib.AbstractContextManager[None] = contextlib.nullcontext()
         if subset:
             reads = stage_subset(yaml_path, l0b_granules[0], l0b_name, frame, polarizations, subset)
@@ -316,13 +325,19 @@ def main() -> None:
         help='Optional WGS84 bounding box to focus only (LON_MIN LAT_MIN LON_MAX LAT_MAX); streams just its pulses. '
         'On quad-pol L0Bs, also pass --polarizations with a single transmit (e.g. HH HV)',
     )
+    parser.add_argument(
+        '--gpu',
+        type=string_is_true,
+        default=True,
+        help='Focus on the GPU (default true); false uses the much slower CPU path, for machines without one',
+    )
     args = parser.parse_args()
     try:
         args.subset = parse_subset(args.subset)
     except ValueError as error:
         parser.error(str(error))
 
-    product_file = process_focus(args.granule, args.frame, args.polarizations, args.subset)
+    product_file = process_focus(args.granule, args.frame, args.polarizations, args.subset, args.gpu)
 
     if args.bucket:
         upload_file_to_s3(product_file, args.bucket, args.bucket_prefix)
