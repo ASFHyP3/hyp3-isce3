@@ -1,5 +1,6 @@
 """Tests for the GUNW runconfig, product name and pair handling (hyp3_isce3.gunw)."""
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -243,25 +244,53 @@ def test_get_gunw_template_fallback(monkeypatch):
     assert groups['processing']['crossmul'] == {'range_looks': 5, 'azimuth_looks': 6}
 
 
-def test_get_product_id_ignores_polarization_field():
-    # A dual-pol production RSLC and an HH-only refocus of the same track, frame and mode pass the name check.
-    single_pol = SECONDARY.replace('DHDH', 'SHSH')
-    assert process.get_product_id(REFERENCE, single_pol).startswith('NISAR_L2_OD_GUNW_005_019_A_011_4005_DHDH_A_')
+def test_check_pair_ignores_polarization_field():
+    # A dual-pol production RSLC and an HH-only refocus of the same track, frame and mode pass the check.
+    process.check_pair(REFERENCE, SECONDARY.replace('DHDH', 'SHSH'))
 
 
-def test_get_product_id_allows_mixed_mode():
-    # A 40+5 MHz dual-pol and a 20+5 MHz quad-pol RSLC of the same track and frame pass the name check.
+def test_check_pair_allows_mixed_mode():
+    # A 40+5 MHz dual-pol and a 20+5 MHz quad-pol RSLC of the same track and frame pass the check.
     reference = 'NISAR_L1_PR_RSLC_020_164_A_034_4005_DHDH_A_20260520T134201_20260520T134237_P05036_P_F_J_001'
     secondary = 'NISAR_L1_PR_RSLC_021_164_A_034_2005_QPDH_A_20260601T134200_20260601T134237_P05036_N_F_J_001'
-    assert process.get_product_id(reference, secondary).startswith('NISAR_L2_OD_GUNW_020_164_A_034_4005_DHDH_A_')
+    process.check_pair(reference, secondary)
     # A mixed-mode focused secondary (source M) passes too.
-    mixed_source = secondary.replace('_QPDH_A_', '_QPDH_M_')
-    assert process.get_product_id(reference, mixed_source).startswith('NISAR_L2_OD_GUNW_020_164_A_034_4005_DHDH_A_')
+    process.check_pair(reference, secondary.replace('_QPDH_A_', '_QPDH_M_'))
 
 
-def test_get_product_id_rejects_other_frame():
+def test_check_pair_rejects_other_frame():
     with pytest.raises(ValueError, match='incompatible'):
-        process.get_product_id(REFERENCE, SECONDARY.replace('_019_A_011_', '_019_A_012_'))
+        process.check_pair(REFERENCE, SECONDARY.replace('_019_A_011_', '_019_A_012_'))
+
+
+def test_get_product_id_keeps_reference_fields():
+    # The working-folder name carries the reference's mode, polarization and source fields.
+    secondary = SECONDARY.replace('_4005_DHDH_A_', '_2005_QPDH_M_')
+    assert process.get_product_id(REFERENCE, secondary).startswith('NISAR_L2_OD_GUNW_005_019_A_011_4005_DHDH_A_')
+
+
+def test_stage_pair_template_uses_narrower_bandwidth(tmp_path, monkeypatch):
+    # A 40+5 MHz reference and a 20+5 MHz secondary get the 20 MHz template.
+    reference = 'NISAR_L1_PR_RSLC_020_164_A_034_4005_DHDH_A_20260520T134201_20260520T134237_P05036_P_F_J_001'
+    secondary = 'NISAR_L1_PR_RSLC_021_164_A_034_2005_QPDH_A_20260601T134200_20260601T134237_P05036_N_F_J_001'
+    requested = []
+
+    def stop(scene):
+        raise RuntimeError('stop after the template request')
+
+    # Replace the downloads, record the template request, and stop at the first RSLC download.
+    monkeypatch.setattr(process.earthaccess, 'login', lambda: None)
+    monkeypatch.setattr(process, 'get_tropo', lambda scene, subset: None)
+    monkeypatch.setattr(process, 'get_orbit', lambda scene: None)
+    monkeypatch.setattr(process, 'get_tec', lambda scene: None)
+    monkeypatch.setattr(process, 'get_gunw_template', lambda frame, bandwidth: requested.append((frame, bandwidth)))
+    monkeypatch.setattr(process, 'get_rslc', stop)
+    # Threads, so the replacements above reach the staging jobs.
+    monkeypatch.setattr(process, 'ProcessPoolExecutor', ThreadPoolExecutor)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(RuntimeError, match='stop after'):
+        process.stage_pair(reference, secondary, subset=None)
+    assert requested == [('164_A_034', 20)]
 
 
 def _polarization_template(list_of_frequencies: dict | None, ionosphere: dict | None = None) -> dict:
