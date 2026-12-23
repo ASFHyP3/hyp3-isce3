@@ -40,7 +40,7 @@ python -m hyp3_isce3 \
 ### Focusing an L0B
 
 `++process focus_l0b` focuses one frame of a NISAR L0B into an RSLC on a GPU. With `--subset`, only the
-bounding box is focused and only the pulses it needs are streamed from the archive instead of
+bounding box is focused. Only the pulses the output needs are streamed from the archive instead of
 downloading the L0B:
 
 ```
