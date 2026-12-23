@@ -138,7 +138,9 @@ def stream_pulses(
     polarizations: list[str] | None,
     subset: list[float] | None,
 ) -> contextlib.AbstractContextManager[None]:
-    """Stream the pulses the runconfig's output grid needs into the L0B skeletons, cutting the grid to the AOI first.
+    """Stream the pulses the runconfig's output grid needs into the L0B skeletons.
+
+    With a subset, the grid is first cut to it and the pulses are aligned to production's RFI blocks.
 
     Without a subset the grid is the whole frame's, and the pulses are the ones a focus of the full
     L0Bs would read.

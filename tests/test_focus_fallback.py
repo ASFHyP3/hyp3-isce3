@@ -1,9 +1,13 @@
 """Tests for focusing a frame with no production RSLC (hyp3_isce3.focus.fallback)."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from fnmatch import fnmatchcase
 from pathlib import Path
 
+import isce3
+import numpy as np
 import pytest
+import shapely
 
 from hyp3_isce3.focus import fallback
 
@@ -88,10 +92,14 @@ def test_get_fallback_template(monkeypatch):
 
 
 def fake_l0b_search(names):
-    """search_nisar over a fixed list of L0B names, sorted preferred (highest counter) first like the real one."""
+    """search_nisar over a fixed list of L0B names, sorted preferred (highest counter) first like the real one.
+
+    Like CMR, it returns only the names the granule_name pattern matches.
+    """
 
     def search_nisar(level, product, granule_name):
-        granules = [{'umm': {'GranuleUR': name}} for name in names]
+        assert (level, product) == ('L0B', 'RRSD')
+        granules = [{'umm': {'GranuleUR': name}} for name in names if fnmatchcase(name, granule_name)]
         return sorted(granules, key=lambda g: g['umm']['GranuleUR'][-3:], reverse=True)
 
     return search_nisar
@@ -125,7 +133,69 @@ def test_find_l0b_segments(monkeypatch):
     with pytest.raises(ValueError, match='does not overlap the frame'):
         found(names[0])
 
+    # Another pass, track, direction or CRID is not a segment of this pass.
+    others = [
+        SEGMENT.format('238S', '121144', '121203', '001').replace('_030_019_A_', old_new)
+        for old_new in ('_031_019_A_', '_030_020_A_', '_030_019_D_')
+    ]
+    others.append(SEGMENT.format('238S', '121144', '121203', '003').replace('P05023', 'P05036'))
+    monkeypatch.setattr(fallback, 'search_nisar', fake_l0b_search([*names, *others]))
+    assert found(names[1]) == [names[1], names[3], names[4]]
+
     # A missing segment is missing raw, not a partial frame.
     monkeypatch.setattr(fallback, 'search_nisar', fake_l0b_search([names[1], names[4]]))
     with pytest.raises(ValueError, match='raw data of that gap is missing'):
         found(names[1])
+
+
+def test_get_frame_times_spans_the_polygon_vertices(monkeypatch):
+    # A circular orbit over the poles along longitude 0, heading north. A point is at zero Doppler when
+    # the platform's angle from the equator equals that of the point projected into the orbit plane.
+    radius, rate = 7.125e6, 1.1e-3  # orbit radius (m) and angular rate (rad/s)
+    epoch = datetime(2026, 9, 7, 12, 0, 0, tzinfo=UTC)
+    states = []
+    for seconds in np.arange(0.0, 600.0, 10.0):
+        angle = rate * seconds
+        position = radius * np.array([np.cos(angle), 0.0, np.sin(angle)])
+        velocity = radius * rate * np.array([-np.sin(angle), 0.0, np.cos(angle)])
+        states.append(
+            isce3.core.StateVector(isce3.core.DateTime(epoch + timedelta(seconds=seconds)), position, velocity)
+        )
+    monkeypatch.setattr(fallback, 'load_orbit_from_xml', lambda path: isce3.core.Orbit(states))
+
+    # Left of a northbound track is west. The vertices are out of time order on purpose.
+    vertices = [(-2.0, 12.0), (-2.5, 10.0), (-2.0, 10.5), (-2.5, 12.5), (-2.0, 12.0)]
+    expected = []
+    for lon, lat in vertices:
+        x, _, z = isce3.core.Ellipsoid().lon_lat_to_xyz([np.radians(lon), np.radians(lat), 0.0])
+        expected.append(epoch + timedelta(seconds=np.arctan2(z, x) / rate))
+    near = (epoch + timedelta(seconds=120), epoch + timedelta(seconds=240))
+
+    start, end = fallback.get_frame_times('orbit.xml', shapely.to_geojson(shapely.Polygon(vertices)), near)
+
+    assert abs(start - min(expected)) < timedelta(milliseconds=1)
+    assert abs(end - max(expected)) < timedelta(milliseconds=1)
+
+
+def test_fallback_inputs_cuts_the_pass_to_the_frame_polygon(monkeypatch):
+    runconfig = {'runconfig': {'groups': {'geometry': {'track_frame_polygon': 'polygon'}}}}
+    frame_times = (datetime(2026, 10, 9, 2, 10, 40, tzinfo=UTC), datetime(2026, 10, 9, 2, 11, 10, tzinfo=UTC))
+    l0b_times = (datetime(2026, 10, 9, 2, 10, 28, tzinfo=UTC), datetime(2026, 10, 9, 2, 11, 16, tzinfo=UTC))
+    calls = {}
+    monkeypatch.setattr(fallback, 'get_fallback_template', lambda l0b_name, frame: runconfig)
+    monkeypatch.setattr(
+        fallback, 'get_latest_ancillaries', lambda start, end: {'orbit': 'ORB.xml', 'times': (start, end)}
+    )
+    monkeypatch.setattr(
+        fallback, 'get_frame_times', lambda *args: calls.setdefault('get_frame_times', args) and frame_times
+    )
+    monkeypatch.setattr(
+        fallback, 'find_l0b_segments', lambda *args: calls.setdefault('find_l0b_segments', args) and ['segment']
+    )
+
+    found = fallback.fallback_inputs(L0B, 76)
+
+    # The ancillaries are searched on the named L0B's times, and the L0B segments on the frame's.
+    assert found == (runconfig, {'orbit': 'ORB.xml', 'times': l0b_times}, ['segment'], frame_times)
+    assert calls['get_frame_times'] == ('ORB.xml', 'polygon', l0b_times)
+    assert calls['find_l0b_segments'] == (L0B, *frame_times)

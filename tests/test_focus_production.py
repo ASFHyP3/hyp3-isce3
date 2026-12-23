@@ -1,5 +1,8 @@
 """Tests for focusing from a production RSLC's runconfig (hyp3_isce3.focus.production)."""
 
+from datetime import UTC, datetime
+from pathlib import Path
+
 import pytest
 import yaml
 
@@ -82,3 +85,27 @@ def test_find_production_l0bs_keeps_the_named_version(monkeypatch):
     granules = production.find_production_l0bs(named, listed)
 
     assert [g['umm']['GranuleUR'] for g in granules] == [f'exact {named}', f'newest {listed[1]}']
+
+
+def test_production_inputs_reads_them_from_the_runconfig(monkeypatch):
+    names = [SEGMENT.format('156S', '120456', '121141', '001'), SEGMENT.format('238S', '121141', '121144', '001')]
+    start, end = datetime(2026, 9, 7, 12, 11, 14, tzinfo=UTC), datetime(2026, 9, 7, 12, 11, 50, tzinfo=UTC)
+    runconfig = {
+        'runconfig': {
+            'groups': {
+                'dynamic_ancillary_file_group': {'orbit': '/job/ORB.xml'},
+                'input_file_group': {'input_file_path': [f'/job/{name}.h5' for name in names]},
+                'processing': {'output_grid': {'start_time': start, 'end_time': end}},
+            }
+        }
+    }
+    monkeypatch.setattr(production, 'find_production_runconfig', lambda l0b_name, frame: runconfig)
+    monkeypatch.setattr(production, 'get_named_ancillaries', lambda group: {'orbit': Path(group['orbit']).name})
+    monkeypatch.setattr(production, 'find_production_l0bs', lambda l0b_name, production_names: production_names)
+
+    assert production.production_inputs(names[0], 21) == (runconfig, {'orbit': 'ORB.xml'}, names, (start, end))
+
+
+def test_production_inputs_none_without_a_production_rslc(monkeypatch):
+    monkeypatch.setattr(production, 'find_production_runconfig', lambda l0b_name, frame: None)
+    assert production.production_inputs(L0B, 76) is None

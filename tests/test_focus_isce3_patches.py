@@ -41,15 +41,10 @@ def test_read_filled_pulses_needs_exactly_one_total_bounds_call(monkeypatch, qua
 
 
 def test_read_filled_pulses_checks_every_l0b(monkeypatch, quad_pol_raw):
-    class ShiftedRaw(quad_pol_raw):
-        """The stand-in reader with its pulses 5 s later, a second L0B after the first."""
-
-        def getRadarGrid(self, frequency, tx, epoch):
-            return 5.0 + np.arange(5000) / 1000.0, None
-
-    monkeypatch.setattr(
-        isce3_patches, 'open_rrsd', lambda path: ShiftedRaw() if path == 'second.h5' else quad_pol_raw()
-    )
+    # The stand-in reader with its pulses 5 s later: a second L0B after the first.
+    shifted_raw = quad_pol_raw()
+    shifted_raw.getRadarGrid = lambda frequency, tx, epoch: (5.0 + np.arange(5000) / 1000.0, None)
+    monkeypatch.setattr(isce3_patches, 'open_rrsd', lambda path: shifted_raw if path == 'second.h5' else quad_pol_raw())
     monkeypatch.setattr(nisar_focus, 'get_total_grid_bounds', lambda paths: (None,))
     t = np.arange(5000) / 1000.0
     # A span inside the first L0B needs no pulses of the second, which then has none streamed.

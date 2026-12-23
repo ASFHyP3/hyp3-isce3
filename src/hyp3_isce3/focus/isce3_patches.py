@@ -55,7 +55,7 @@ def read_filled_pulses(
     """Run the focus on the filled skeleton: RFI-aligned span, and an error if it would read unfilled pulses.
 
     The focus picks its pulses by bisecting each channel's pulse times against nisar_focus.total_bounds;
-    that is patched to widen the span (align_rfi_blocks) and to check it against the filled windows.
+    that is patched to widen the span (align_rfi_spans) and to check it against the filled windows.
     Unfilled pulses would otherwise read silently as zeros. The focus must call it exactly once (as
     isce3 0.25 does); any other count means the patch did not govern the read, which is an error.
 
