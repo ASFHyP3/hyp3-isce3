@@ -19,8 +19,8 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 - `++process focus_l0b` no longer downloads L0Bs: every focus streams only the pulses its output needs, as `--subset` already did.
 - `++process focus_l0b` focuses frames that span two or three L0Bs, with or without a production runconfig and with `--subset`.
+- Without a production runconfig, a frame that runs past its L0Bs is now cut where production cuts it: the output starts 2.75 s after the first pulse and ends 2 s after the last, each rounded inward to a whole second. It was cut at the first and last pulse.
 - The focus code is reorganized: `focus.production` and `focus.fallback` hold the two sources of a run's inputs, and `focus.subset` is split into `subset`, `stream`, `pulses`, `rfi` and `isce3_patches`. `focus.inputs` and `focus.runconfig` are gone.
-- `++process focus_l0b` cuts the output times to the pulses the L0Bs hold on every run, not only without a production runconfig.
 - `++process focus_l0b` given a reissued L0B (e.g. `_002`) uses the production runconfig made from its earlier version. The frame's other L0Bs are focused at their newest reissue.
 - `hyp3_isce3` is now an editable dependency of every pixi environment, so `pixi install` gives a working environment. The `install-editable` and `install-editable-gpu` tasks are gone, and the `tests` and `mypy` tasks no longer reinstall anything first.
 - snaphu comes from conda-forge on linux-64, osx-64 and osx-arm64 instead of being compiled with pip on every test run. conda-forge has no linux-aarch64 build, so the `install-snaphu` task and the compilers remain for that platform only.

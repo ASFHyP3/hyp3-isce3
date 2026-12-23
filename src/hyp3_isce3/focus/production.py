@@ -5,7 +5,6 @@ That runconfig gives the settings, names the ancillary files, lists the L0Bs and
 """
 
 import logging
-from datetime import datetime
 from pathlib import Path
 
 import asf_search as asf
@@ -108,10 +107,10 @@ def find_production_l0bs(l0b_name: str, production_names: list[str]) -> list[ear
     ]
 
 
-def production_inputs(
-    l0b_name: str, frame: int
-) -> tuple[dict, dict, list[earthaccess.DataGranule], tuple[datetime, datetime]] | None:
+def production_inputs(l0b_name: str, frame: int) -> tuple[dict, dict, list[earthaccess.DataGranule]] | None:
     """Everything a focus takes from the production RSLC's runconfig, or None when the frame has none.
+
+    The runconfig's output times are kept as they are, so the RSLC has production's lines.
 
     Args:
         l0b_name: Name of the L0B granule.
@@ -121,7 +120,6 @@ def production_inputs(
         runconfig: The production runconfig, the template of ours.
         ancillaries: Local path of each ancillary file it names, keyed by runconfig field.
         l0b_granules: The L0Bs it lists, in its order.
-        frame_times: Its output start and end times (UTC).
     """
     runconfig = find_production_runconfig(l0b_name, frame)
     if runconfig is None:
@@ -129,6 +127,4 @@ def production_inputs(
     groups = runconfig['runconfig']['groups']
     ancillaries = get_named_ancillaries(groups['dynamic_ancillary_file_group'])
     production_names = [Path(path).stem for path in groups['input_file_group']['input_file_path']]
-    l0b_granules = find_production_l0bs(l0b_name, production_names)
-    output_grid = groups['processing']['output_grid']
-    return runconfig, ancillaries, l0b_granules, (output_grid['start_time'], output_grid['end_time'])
+    return runconfig, ancillaries, find_production_l0bs(l0b_name, production_names)

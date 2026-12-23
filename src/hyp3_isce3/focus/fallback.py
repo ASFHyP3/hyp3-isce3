@@ -212,9 +212,7 @@ def find_l0b_segments(l0b_name: str, start: datetime, end: datetime) -> list[ear
     return [segments[key] for key in keys]
 
 
-def fallback_inputs(
-    l0b_name: str, frame: int
-) -> tuple[dict, dict, list[earthaccess.DataGranule], tuple[datetime, datetime]]:
+def fallback_inputs(l0b_name: str, frame: int) -> tuple[dict, dict, list[earthaccess.DataGranule]]:
     """Everything a focus takes from a production runconfig, for a frame that has none.
 
     Args:
@@ -222,10 +220,10 @@ def fallback_inputs(
         frame: Frame number to focus.
 
     Returns:
-        runconfig: The fallback runconfig template, with the frame's geometry.
+        runconfig: The fallback runconfig template, with the frame's geometry and, as its output times, the
+            frame polygon's start and end (UTC). :func:`pulses.cut_to_raw` then cuts them to the L0Bs.
         ancillaries: Local path of each ancillary file, keyed by runconfig field.
         l0b_granules: Every L0B segment of the pass that covers the frame, in time order.
-        frame_times: The frame's start and end (UTC), from its polygon.
     """
     log.warning(
         f'No production RSLC found from {l0b_name} on frame {frame}; using the fallback runconfig, '
@@ -234,6 +232,8 @@ def fallback_inputs(
     runconfig = get_fallback_template(l0b_name, frame)
     l0b = decode_name(l0b_name, 'L0B')
     ancillaries = get_latest_ancillaries(l0b['start_time'], l0b['end_time'])
-    polygon = runconfig['runconfig']['groups']['geometry']['track_frame_polygon']
+    groups = runconfig['runconfig']['groups']
+    polygon = groups['geometry']['track_frame_polygon']
     frame_times = get_frame_times(ancillaries['orbit'], polygon, (l0b['start_time'], l0b['end_time']))
-    return runconfig, ancillaries, find_l0b_segments(l0b_name, *frame_times), frame_times
+    groups['processing']['output_grid'].update({'start_time': frame_times[0], 'end_time': frame_times[1]})
+    return runconfig, ancillaries, find_l0b_segments(l0b_name, *frame_times)

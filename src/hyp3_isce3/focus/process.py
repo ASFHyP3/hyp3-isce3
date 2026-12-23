@@ -106,8 +106,8 @@ def stage_inputs(l0b_name: str, frame: int, gpu: bool = True) -> tuple[Path, dic
     """
     earthaccess.login()
     # Production's runconfig for this L0B and frame when there is one, else the fallback.
-    found = production_inputs(l0b_name, frame) or fallback_inputs(l0b_name, frame)
-    runconfig, ancillaries, l0b_granules, frame_times = found
+    production = production_inputs(l0b_name, frame)
+    runconfig, ancillaries, l0b_granules = production or fallback_inputs(l0b_name, frame)
     groups = runconfig['runconfig']['groups']
 
     # Stream a skeleton (everything but the signal arrays) of each L0B. They are the L0Bs for every step,
@@ -117,8 +117,12 @@ def stage_inputs(l0b_name: str, frame: int, gpu: bool = True) -> tuple[Path, dic
         with open_remote_l0b(granule) as remote:
             l0b_paths.append(str(write_skeleton(remote, f'{granule["umm"]["GranuleUR"]}_skeleton.h5')))
 
-    start_time, end_time = cut_to_raw(*frame_times, l0b_paths)
-    groups['processing']['output_grid'].update({'start_time': start_time, 'end_time': end_time})
+    # Production's output times are kept. The fallback's are a frame polygon's span, cut to where production
+    # would start and end it on these L0Bs.
+    if production is None:
+        output_grid = groups['processing']['output_grid']
+        start_time, end_time = cut_to_raw(output_grid['start_time'], output_grid['end_time'], l0b_paths)
+        output_grid.update({'start_time': start_time, 'end_time': end_time})
 
     # The DEM must cover the focused swath: the L0B footprints, trimmed to the frame.
     footprint = shapely.union_all([get_l0b_footprint(granule) for granule in l0b_granules])

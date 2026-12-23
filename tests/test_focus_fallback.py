@@ -178,7 +178,8 @@ def test_get_frame_times_spans_the_polygon_vertices(monkeypatch):
 
 
 def test_fallback_inputs_cuts_the_pass_to_the_frame_polygon(monkeypatch):
-    runconfig = {'runconfig': {'groups': {'geometry': {'track_frame_polygon': 'polygon'}}}}
+    groups = {'geometry': {'track_frame_polygon': 'polygon'}, 'processing': {'output_grid': {}}}
+    runconfig = {'runconfig': {'groups': groups}}
     frame_times = (datetime(2026, 10, 9, 2, 10, 40, tzinfo=UTC), datetime(2026, 10, 9, 2, 11, 10, tzinfo=UTC))
     l0b_times = (datetime(2026, 10, 9, 2, 10, 28, tzinfo=UTC), datetime(2026, 10, 9, 2, 11, 16, tzinfo=UTC))
     calls = {}
@@ -196,6 +197,7 @@ def test_fallback_inputs_cuts_the_pass_to_the_frame_polygon(monkeypatch):
     found = fallback.fallback_inputs(L0B, 76)
 
     # The ancillaries are searched on the named L0B's times, and the L0B segments on the frame's.
-    assert found == (runconfig, {'orbit': 'ORB.xml', 'times': l0b_times}, ['segment'], frame_times)
+    assert found == (runconfig, {'orbit': 'ORB.xml', 'times': l0b_times}, ['segment'])
+    assert groups['processing']['output_grid'] == {'start_time': frame_times[0], 'end_time': frame_times[1]}
     assert calls['get_frame_times'] == ('ORB.xml', 'polygon', l0b_times)
     assert calls['find_l0b_segments'] == (L0B, *frame_times)

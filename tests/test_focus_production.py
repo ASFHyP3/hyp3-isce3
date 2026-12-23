@@ -103,7 +103,9 @@ def test_production_inputs_reads_them_from_the_runconfig(monkeypatch):
     monkeypatch.setattr(production, 'get_named_ancillaries', lambda group: {'orbit': Path(group['orbit']).name})
     monkeypatch.setattr(production, 'find_production_l0bs', lambda l0b_name, production_names: production_names)
 
-    assert production.production_inputs(names[0], 21) == (runconfig, {'orbit': 'ORB.xml'}, names, (start, end))
+    assert production.production_inputs(names[0], 21) == (runconfig, {'orbit': 'ORB.xml'}, names)
+    # Production's output times are kept as they are.
+    assert runconfig['runconfig']['groups']['processing']['output_grid'] == {'start_time': start, 'end_time': end}
 
 
 def test_production_inputs_none_without_a_production_rslc(monkeypatch):

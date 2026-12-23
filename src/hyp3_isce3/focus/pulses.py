@@ -17,6 +17,12 @@ from nisar.workflows import focus as nisar_focus
 
 log = logging.getLogger(__name__)
 
+# Where production starts and ends an RSLC whose raw data starts or ends inside the frame, measured on 25
+# production RSLCs (scratch/production_edge_rule.py): the first whole second at least 2.71 to 2.80 s after the
+# first pulse, and the last whole second at most 1.68 to 2.03 s after the last pulse.
+START_AFTER_FIRST_PULSE = timedelta(seconds=2.75)
+END_AFTER_LAST_PULSE = timedelta(seconds=2)
+
 
 def to_datetime(epoch: isce3.core.DateTime) -> datetime:
     """An isce3 DateTime as a UTC datetime, to the microsecond."""
@@ -24,14 +30,15 @@ def to_datetime(epoch: isce3.core.DateTime) -> datetime:
 
 
 def cut_to_raw(start_time: datetime, end_time: datetime, l0b_paths: list[str]) -> tuple[datetime, datetime]:
-    """Cut a frame's time span to the pulses of its L0Bs, and round it inward to whole seconds.
+    """Cut a frame's time span to what production focuses from its L0Bs, and round it inward to whole seconds.
 
-    A frame can run past the last L0B of a datatake, and the RSLC is then partial. Whole seconds sit
+    A frame can run past the last L0B of a datatake, and the RSLC is then partial: production starts it
+    2.75 s after the first pulse and ends it 2 s after the last. Whole seconds sit
     on isce3's azimuth lattice (1/PRF from midnight), as production's output times do, so an explicit
     start_time, which skips isce3's snap to that lattice, lines up with the production RSLC's lines.
 
     Args:
-        start_time: Start of the frame (UTC), from a production runconfig or :func:`fallback.get_frame_times`.
+        start_time: Start of the frame (UTC), from :func:`fallback.get_frame_times`.
         end_time: End of the frame (UTC).
         l0b_paths: Local paths of the L0Bs or their skeletons, in time order.
 
@@ -41,11 +48,11 @@ def cut_to_raw(start_time: datetime, end_time: datetime, l0b_paths: list[str]) -
     """
     first_epoch, first_times = open_rrsd(l0b_paths[0]).getPulseTimes()
     last_epoch, last_times = open_rrsd(l0b_paths[-1]).getPulseTimes()
-    first_pulse = to_datetime(first_epoch) + timedelta(seconds=first_times[0])
-    last_pulse = to_datetime(last_epoch) + timedelta(seconds=last_times[-1])
-    if start_time < first_pulse or end_time > last_pulse:
+    earliest = to_datetime(first_epoch) + timedelta(seconds=first_times[0]) + START_AFTER_FIRST_PULSE
+    latest = to_datetime(last_epoch) + timedelta(seconds=last_times[-1]) + END_AFTER_LAST_PULSE
+    if start_time < earliest or end_time > latest:
         log.warning('The frame extends past the L0Bs; the RSLC covers only the part of the frame they hold.')
-        start_time, end_time = max(start_time, first_pulse), min(end_time, last_pulse)
+        start_time, end_time = max(start_time, earliest), min(end_time, latest)
 
     if start_time.microsecond:
         start_time = start_time.replace(microsecond=0) + timedelta(seconds=1)

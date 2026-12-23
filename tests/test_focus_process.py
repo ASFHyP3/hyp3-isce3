@@ -55,11 +55,13 @@ def stage_with(monkeypatch, tmp_path, production_found):
     """Run stage_inputs in tmp_path with every remote step replaced; return its result and what the steps were given."""
     monkeypatch.chdir(tmp_path)  # stage_inputs writes focus.yaml to cwd
     template = yaml.safe_load(FALLBACK.read_text())
-    template['runconfig']['groups']['geometry']['track_frame_polygon'] = shapely.to_geojson(shapely.box(0, 0, 2, 2))
+    groups = template['runconfig']['groups']
+    groups['geometry']['track_frame_polygon'] = shapely.to_geojson(shapely.box(0, 0, 2, 2))
+    groups['processing']['output_grid'].update({'start_time': FRAME_TIMES[0], 'end_time': FRAME_TIMES[1]})
     granules = [{'umm': {'GranuleUR': 'first'}}, {'umm': {'GranuleUR': 'second'}}]
     # Each L0B footprint is a box that runs past the frame on one side.
     footprints = {'first': shapely.box(-1.0, 0.5, 1.0, 1.5), 'second': shapely.box(1.0, 0.5, 3.0, 1.5)}
-    found = (template, {'orbit': 'ORB.xml'}, granules, FRAME_TIMES)
+    found = (template, {'orbit': 'ORB.xml'}, granules)
     calls = {}
 
     @contextlib.contextmanager
@@ -98,8 +100,8 @@ def test_stage_inputs_names_the_skeletons_the_cut_times_and_the_dem(monkeypatch,
     skeletons = ['first_skeleton.h5', 'second_skeleton.h5']
     assert 'fallback' not in calls
     assert calls['skeletons'] == ['remote first', 'remote second']
-    # The frame's times are cut to the pulses of the skeletons.
-    assert calls['cut_to_raw'] == (*FRAME_TIMES, skeletons)
+    # Production's output times are kept as they are.
+    assert 'cut_to_raw' not in calls
     # The DEM covers the L0B footprints inside the frame polygon.
     assert calls['mosaic_tiles'] == ('NISAR_DEM', [0.0, 0.5, 2.0, 1.5])
 
@@ -108,11 +110,15 @@ def test_stage_inputs_names_the_skeletons_the_cut_times_and_the_dem(monkeypatch,
     groups = written['runconfig']['groups']
     assert groups['input_file_group']['input_file_path'] == skeletons
     output_grid = groups['processing']['output_grid']
-    assert (output_grid['start_time'], output_grid['end_time']) == CUT_TIMES
+    assert (output_grid['start_time'], output_grid['end_time']) == FRAME_TIMES
     assert groups['dynamic_ancillary_file_group']['dem_file'] == 'dem.tif'
     assert groups['dynamic_ancillary_file_group']['orbit'] == 'ORB.xml'
 
 
 def test_stage_inputs_takes_the_fallback_without_a_production_rslc(monkeypatch, tmp_path):
-    _, _, calls = stage_with(monkeypatch, tmp_path, production_found=False)
+    _, runconfig, calls = stage_with(monkeypatch, tmp_path, production_found=False)
     assert 'fallback' in calls
+    # The frame polygon's times are cut to the pulses of the skeletons.
+    assert calls['cut_to_raw'] == (*FRAME_TIMES, ['first_skeleton.h5', 'second_skeleton.h5'])
+    output_grid = runconfig['runconfig']['groups']['processing']['output_grid']
+    assert (output_grid['start_time'], output_grid['end_time']) == CUT_TIMES
