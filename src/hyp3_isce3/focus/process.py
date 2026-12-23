@@ -45,6 +45,7 @@ from hyp3_isce3.focus.subset import (
 from hyp3_isce3.gunw.runconfig import get_gunw_template
 from hyp3_isce3.inputs import mosaic_tiles
 from hyp3_isce3.names import decode_name
+from hyp3_isce3.qa import check_input_qa, run_qa
 
 
 log = logging.getLogger(__name__)
@@ -160,6 +161,9 @@ def stage_l0b(
     # A production frame can span two L0Bs; fetch every one its runconfig lists.
     l0b_names = [Path(p).stem for p in groups['input_file_group']['input_file_path']]
     l0b_granules = [find_l0b(name) for name in l0b_names]
+    # Stop before any download if JPL's QA found an L0B empty (L0Bs have no QA summary as of 2026-12).
+    for granule in l0b_granules:
+        check_input_qa(granule)
     if subset:
         if len(l0b_granules) > 1:
             raise NotImplementedError('--subset is not supported on a frame focused from two L0Bs')
@@ -298,11 +302,13 @@ def process_focus(
         with h5py.File(output, 'r') as rslc:
             band = next(iter(rslc['science']))
             granule_id = rslc[f'science/{band}/identification/granuleId'][()].decode()
+        # QA reads the RSLC from where the runconfig names it, so it runs before the renames.
+        qa_paths = run_qa('rslc_qa', yaml_path, Path('qa'), granule_id)
         output = output.rename(f'{granule_id}.h5')
         yaml_path = yaml_path.rename(f'{granule_id}.rc.yaml')
         with zipfile.ZipFile(f'{granule_id}.zip', 'w', zipfile.ZIP_DEFLATED) as zip_ref:
-            zip_ref.write(str(output))
-            zip_ref.write(str(yaml_path))
+            for path in [output, yaml_path, *qa_paths]:
+                zip_ref.write(str(path))
     return run_dir / f'{granule_id}.zip'
 
 
