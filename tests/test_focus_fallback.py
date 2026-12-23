@@ -10,6 +10,7 @@ import pytest
 import shapely
 
 from hyp3_isce3.focus import fallback
+from hyp3_isce3.names import granule_priority
 
 
 L0B = 'NISAR_L0_PR_RRSD_032_128_D_161S_20261009T021028_20261009T021116_P05023_F_J_001'
@@ -92,7 +93,7 @@ def test_get_fallback_template(monkeypatch):
 
 
 def fake_l0b_search(names):
-    """search_nisar over a fixed list of L0B names, sorted preferred (highest counter) first like the real one.
+    """search_nisar over a fixed list of L0B names, sorted preferred first like the real one.
 
     Like CMR, it returns only the names the granule_name pattern matches.
     """
@@ -100,7 +101,7 @@ def fake_l0b_search(names):
     def search_nisar(level, product, granule_name):
         assert (level, product) == ('L0B', 'RRSD')
         granules = [{'umm': {'GranuleUR': name}} for name in names if fnmatchcase(name, granule_name)]
-        return sorted(granules, key=lambda g: g['umm']['GranuleUR'][-3:], reverse=True)
+        return sorted(granules, key=lambda g: granule_priority(g['umm']['GranuleUR'], 'L0B'), reverse=True)
 
     return search_nisar
 
@@ -133,14 +134,21 @@ def test_find_l0b_segments(monkeypatch):
     with pytest.raises(ValueError, match='does not overlap the frame'):
         found(names[0])
 
-    # Another pass, track, direction or CRID is not a segment of this pass.
+    # Another cycle, track or direction is not a segment of this pass.
     others = [
         SEGMENT.format('238S', '121144', '121203', '001').replace('_030_019_A_', old_new)
         for old_new in ('_031_019_A_', '_030_020_A_', '_030_019_D_')
     ]
-    others.append(SEGMENT.format('238S', '121144', '121203', '003').replace('P05023', 'P05036'))
     monkeypatch.setattr(fallback, 'search_nisar', fake_l0b_search([*names, *others]))
     assert found(names[1]) == [names[1], names[3], names[4]]
+
+    # A segment under another CRID is a segment of the pass: found when it is the only version, and
+    # preferred when its CRID is the higher one. The named L0B still keeps the version given.
+    other_crid = [name.replace('P05023', 'P05036') for name in (names[1], names[4])]
+    monkeypatch.setattr(fallback, 'search_nisar', fake_l0b_search([names[1], names[3], other_crid[1]]))
+    assert found(names[1]) == [names[1], names[3], other_crid[1]]
+    monkeypatch.setattr(fallback, 'search_nisar', fake_l0b_search([*names, *other_crid]))
+    assert found(names[1]) == [names[1], names[3], other_crid[1]]
 
     # A missing segment is missing raw, not a partial frame.
     monkeypatch.setattr(fallback, 'search_nisar', fake_l0b_search([names[1], names[4]]))

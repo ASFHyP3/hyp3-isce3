@@ -170,7 +170,8 @@ def find_l0b_segments(l0b_name: str, start: datetime, end: datetime) -> list[ear
     next to a 40 MHz one is a separate RSLC), so those frames take production's list instead. Like production,
     no segment is added for the synthetic aperture alone (about 4 s before the output start), so where a
     segment ends just before the frame, its first lines are focused from a cut aperture. The named L0B is
-    used at the version given, each other segment at its newest reissue, all of the named L0B's CRID.
+    used at the version given, each other segment at its preferred version (highest CRID, then newest reissue),
+    so a segment that exists only under another CRID than the named L0B's is still found.
 
     Args:
         l0b_name: Name of an L0B of the pass, which must overlap the span.
@@ -181,7 +182,7 @@ def find_l0b_segments(l0b_name: str, start: datetime, end: datetime) -> list[ear
         The segments, in time order.
     """
     l0b = decode_name(l0b_name, 'L0B')
-    pattern = f'NISAR_L0_*_RRSD_{l0b["cycle"]}_{l0b["track"]}_{l0b["direction"]}_*_{l0b["crid"]}_*'
+    pattern = f'NISAR_L0_*_RRSD_{l0b["cycle"]}_{l0b["track"]}_{l0b["direction"]}_*'
     # Segment names carry whole seconds, so an overlap of a second or less cannot be told from none;
     # production leaves such a segment out (019_A_021 2026-12-12 drops a 238S segment named one second before its end).
     second = timedelta(seconds=1)
