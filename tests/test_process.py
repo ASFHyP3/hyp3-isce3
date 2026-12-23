@@ -258,9 +258,20 @@ def test_check_pair_allows_mixed_mode():
     process.check_pair(reference, secondary.replace('_QPDH_A_', '_QPDH_M_'))
 
 
-def test_check_pair_rejects_other_frame():
+def test_check_pair_allows_adjacent_frame():
+    # Frame 009 on one date and frame 008 on the next overlap along track over Erta Ale.
+    reference = 'NISAR_L1_PR_RSLC_005_172_A_009_2005_DHDH_A_20251122T024651_20251122T024726_P05023_N_F_J_001'
+    secondary = 'NISAR_L1_PR_RSLC_006_172_A_008_2005_DHDH_A_20251204T024618_20251204T024653_P05023_N_F_J_001'
+    process.check_pair(reference, secondary)
+
+
+@pytest.mark.parametrize(
+    'replacement', [('_019_A_011_', '_019_A_013_'), ('_019_A_011_', '_020_A_011_'), ('_019_A_011_', '_019_D_011_')]
+)
+def test_check_pair_rejects_other_pass_or_distant_frame(replacement):
+    # A frame two away, another track, or the other direction cannot overlap the reference.
     with pytest.raises(ValueError, match='incompatible'):
-        process.check_pair(REFERENCE, SECONDARY.replace('_019_A_011_', '_019_A_012_'))
+        process.check_pair(REFERENCE, SECONDARY.replace(*replacement))
 
 
 def test_get_product_id_keeps_reference_fields():

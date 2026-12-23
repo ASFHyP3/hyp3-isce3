@@ -65,13 +65,13 @@ def check_pair(reference_scene: str, secondary_scene: str) -> None:
         secondary_scene: Name of the secondary scene.
 
     Raises:
-        ValueError: When the scenes differ in track, direction or frame.
+        ValueError: When the scenes differ in track or direction, or their frames are not the same or adjacent.
     """
     reference = decode_name(reference_scene, 'RSLC')
     secondary = decode_name(secondary_scene, 'RSLC')
-    # Require the same track, direction and frame. Polarizations are checked later by
-    # check_polarizations, and isce3's bandpass_insar step reconciles differing bandwidth modes.
-    if any(reference[key] != secondary[key] for key in ('track', 'direction', 'frame')):
+    # Require the same track and direction, and the same or an adjacent (overlapping) frame.
+    same_pass = all(reference[key] == secondary[key] for key in ('track', 'direction'))
+    if not same_pass or abs(int(reference['frame']) - int(secondary['frame'])) > 1:
         raise ValueError(f'The scenes {reference_scene} and {secondary_scene} are incompatible')
 
 
