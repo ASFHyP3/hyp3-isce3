@@ -2,6 +2,7 @@
 
 import argparse
 import contextlib
+import gc
 import logging
 import zipfile
 from collections.abc import Iterator
@@ -263,6 +264,15 @@ def run_focus(yaml_path: Path, polarizations: list[str] | None, reads: contextli
     output = Path('output/rslc.h5')
     if not output.exists():
         raise RuntimeError('The RSLC file was not written!')
+
+    # isce3's focus never closes its RSLC writer, so the file stays open (unflushed, and write-locked
+    # against other processes such as nisarqa) until garbage collected.
+    gc.collect()
+    # Close (which also flushes) any handle on the RSLC that collection did not free. h5py's
+    # File.close closes every object open in the file and drops every reference to its id.
+    for file_id in h5py.h5f.get_obj_ids(types=h5py.h5f.OBJ_FILE):
+        if Path(file_id.name.decode()).resolve() == output.resolve():
+            h5py.File(file_id).close()
     return output
 
 
