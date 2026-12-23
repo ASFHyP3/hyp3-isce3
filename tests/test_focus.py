@@ -135,3 +135,51 @@ def test_fallback_runconfig_fits_the_isce3_schema(tmp_path):
         'runconfig.groups.primary_executable.processing_type',
         'runconfig.groups.product_path_group.sas_config_file',
     ]
+
+
+def test_find_newest_reissue(monkeypatch):
+    from hyp3_isce3.focus import inputs
+
+    queries = []
+    l0b = 'NISAR_L0_PR_RRSD_030_019_A_156S_20260907T120456_20260907T121141_P05023_F_J_001'
+
+    def search_nisar(level, product, granule_name):
+        queries.append(granule_name)
+        return [{'umm': {'GranuleUR': granule_name.replace('*', counter)}} for counter in ('002', '001')]
+
+    monkeypatch.setattr(inputs, 'search_nisar', search_nisar)
+    assert inputs.find_newest_reissue(l0b)['umm']['GranuleUR'] == l0b[:-3] + '002'
+    assert queries == [l0b[:-3] + '*']
+
+
+def test_find_production_runconfig_takes_the_rslc_of_the_named_l0b(monkeypatch, tmp_path):
+    # 128_D_076 on 2026-10-09 has one RSLC per mode; a reissue of the L0B production used finds the same one.
+    monkeypatch.chdir(tmp_path)
+    rslc = 'NISAR_L1_PR_RSLC_032_128_D_076_{}_A_20261009T{}_20261009T{}_P05023_N_P_J_001'
+    rslcs = {
+        rslc.format(
+            '4005_DHDH', '021004', '021029'
+        ): 'NISAR_L0_PR_RRSD_032_128_D_156S_20261009T020112_20261009T021028_P05023_F_J_001',
+        rslc.format('0005_NADV', '021032', '021039'): L0B,
+    }
+
+    class Results:
+        def __init__(self, name):
+            self.name = name
+
+        def find_urls(self, pattern):
+            return [self.name]
+
+    def download_url(url, path, filename):
+        runconfig = {'runconfig': {'groups': {'input_file_group': {'input_file_path': [f'/job/{rslcs[url]}.h5']}}}}
+        (tmp_path / filename).write_text(yaml.safe_dump(runconfig))
+
+    monkeypatch.setattr(runconfig, 'search_nisar', lambda *args, **kwargs: [{'umm': {'GranuleUR': n}} for n in rslcs])
+    monkeypatch.setattr(runconfig.asf, 'granule_search', Results)
+    monkeypatch.setattr(runconfig.asf, 'download_url', download_url)
+
+    for name in (L0B, L0B[:-3] + '002'):
+        found = runconfig.find_production_runconfig(name, 76)
+        assert found['runconfig']['groups']['input_file_group']['input_file_path'] == [f'/job/{L0B}.h5']
+    other_crid = L0B.replace('P05023', 'P05036')
+    assert runconfig.find_production_runconfig(other_crid, 76) is None

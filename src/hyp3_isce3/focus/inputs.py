@@ -8,6 +8,7 @@ import earthaccess
 import geopandas as gpd
 import shapely
 
+from hyp3_isce3.names import without_counter
 from hyp3_isce3.search import search_nisar
 
 
@@ -26,6 +27,17 @@ ANCILLARY_COLLECTIONS = {
 def find_l0b(granule_name: str) -> earthaccess.DataGranule:
     """Find a NISAR L0B granule by name, whichever maturity collection holds it."""
     return search_nisar('L0B', 'RRSD', granule_ur=granule_name)[0]
+
+
+def find_newest_reissue(granule_name: str) -> earthaccess.DataGranule:
+    """Find the newest reissue of an L0B: the highest version counter of the same pipeline, CRID and times.
+
+    JPL reissues L0B segments, e.g. a corrupt _001 as a clean _002, without refocusing the RSLCs made from them.
+    """
+    granule = search_nisar('L0B', 'RRSD', granule_name=f'{without_counter(granule_name)}_*')[0]
+    if granule['umm']['GranuleUR'] != granule_name:
+        log.warning(f'Using {granule["umm"]["GranuleUR"]}, the newest reissue of {granule_name}')
+    return granule
 
 
 def get_l0b(granule: earthaccess.DataGranule) -> str:

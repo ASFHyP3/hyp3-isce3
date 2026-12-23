@@ -8,7 +8,7 @@ import yaml
 
 import hyp3_isce3
 from hyp3_isce3.focus.inputs import get_frame_polygon
-from hyp3_isce3.names import decode_name
+from hyp3_isce3.names import decode_name, without_counter
 from hyp3_isce3.search import search_nisar
 
 
@@ -23,7 +23,7 @@ def find_production_runconfig(l0b_name: str, frame: int) -> dict | None:
         frame: Frame number.
 
     Returns:
-        The runconfig, or None if no production RSLC on the frame used this L0B.
+        The runconfig, or None if no production RSLC on the frame used this L0B (in any version).
     """
     l0b = decode_name(l0b_name, 'L0B')
     pattern = f'NISAR_L1_*_RSLC_{l0b["cycle"]}_{l0b["track"]}_{l0b["direction"]}_{frame:03d}_*'
@@ -39,11 +39,13 @@ def find_production_runconfig(l0b_name: str, frame: int) -> dict | None:
         # asf_search skips the download if the file exists, so clear any leftover from a crashed run.
         template.unlink(missing_ok=True)
         asf.download_url(url=yaml_url, path='./', filename=template.name)
-        # An RSLC frame can span two L0Bs; keep this runconfig only if the requested L0B is among its inputs.
+        # An RSLC frame can span two L0Bs, and a frame can have one RSLC per radar mode; keep this runconfig
+        # only if the requested L0B is among its inputs. Compared without the counter, so a reissued L0B (_002)
+        # finds the RSLC made from its _001.
         runconfig = yaml.safe_load(template.read_text())
         template.unlink()
         inputs = [Path(p).stem for p in runconfig['runconfig']['groups']['input_file_group']['input_file_path']]
-        if l0b_name in inputs:
+        if without_counter(l0b_name) in [without_counter(name) for name in inputs]:
             log.info(f'Using the production runconfig of {rslc_name}')
             return runconfig
     return None

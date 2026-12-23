@@ -25,6 +25,7 @@ from nisar.workflows import focus as nisar_focus
 from hyp3_isce3.cli import nullable_list, parse_subset
 from hyp3_isce3.focus.inputs import (
     find_l0b,
+    find_newest_reissue,
     get_l0b,
     get_l0b_footprint,
     get_latest_ancillaries,
@@ -44,7 +45,7 @@ from hyp3_isce3.focus.subset import (
 )
 from hyp3_isce3.gunw.runconfig import get_gunw_template
 from hyp3_isce3.inputs import mosaic_tiles
-from hyp3_isce3.names import decode_name
+from hyp3_isce3.names import decode_name, without_counter
 
 
 log = logging.getLogger(__name__)
@@ -157,9 +158,13 @@ def stage_l0b(
     runconfig, is_production = get_template(l0b_name, frame)
     groups = runconfig['runconfig']['groups']
 
-    # A production frame can span two L0Bs; fetch every one its runconfig lists.
+    # A production frame can span two or three L0Bs; fetch every one its runconfig lists. The named L0B is used
+    # at the version given, and each other at its newest reissue, which production may not have used.
     l0b_names = [Path(p).stem for p in groups['input_file_group']['input_file_path']]
-    l0b_granules = [find_l0b(name) for name in l0b_names]
+    l0b_granules = [
+        find_l0b(l0b_name) if without_counter(name) == without_counter(l0b_name) else find_newest_reissue(name)
+        for name in l0b_names
+    ]
     if subset:
         if len(l0b_granules) > 1:
             raise NotImplementedError('--subset is not supported on a frame focused from two L0Bs')
