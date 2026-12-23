@@ -249,6 +249,16 @@ def test_get_product_id_ignores_polarization_field():
     assert process.get_product_id(REFERENCE, single_pol).startswith('NISAR_L2_OD_GUNW_005_019_A_011_4005_DHDH_A_')
 
 
+def test_get_product_id_allows_mixed_mode():
+    # A 40+5 MHz dual-pol and a 20+5 MHz quad-pol RSLC of the same track and frame pass the name check.
+    reference = 'NISAR_L1_PR_RSLC_020_164_A_034_4005_DHDH_A_20260520T134201_20260520T134237_P05036_P_F_J_001'
+    secondary = 'NISAR_L1_PR_RSLC_021_164_A_034_2005_QPDH_A_20260601T134200_20260601T134237_P05036_N_F_J_001'
+    assert process.get_product_id(reference, secondary).startswith('NISAR_L2_OD_GUNW_020_164_A_034_4005_DHDH_A_')
+    # A mixed-mode focused secondary (source M) passes too.
+    mixed_source = secondary.replace('_QPDH_A_', '_QPDH_M_')
+    assert process.get_product_id(reference, mixed_source).startswith('NISAR_L2_OD_GUNW_020_164_A_034_4005_DHDH_A_')
+
+
 def test_get_product_id_rejects_other_frame():
     with pytest.raises(ValueError, match='incompatible'):
         process.get_product_id(REFERENCE, SECONDARY.replace('_019_A_011_', '_019_A_012_'))

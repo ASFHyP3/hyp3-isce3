@@ -74,8 +74,9 @@ def get_product_id(reference_scene: str, secondary_scene: str) -> str:
     """
     reference = decode_name(reference_scene, 'RSLC')
     secondary = decode_name(secondary_scene, 'RSLC')
-    # The polarizations are left out: check_polarizations compares the RSLCs' with the runconfig's.
-    if any(reference[key] != secondary[key] for key in ('track', 'direction', 'frame', 'mode', 'source')):
+    # Require the same track, direction and frame. Polarizations are checked later by
+    # check_polarizations, and isce3's bandpass_insar step reconciles differing bandwidth modes.
+    if any(reference[key] != secondary[key] for key in ('track', 'direction', 'frame')):
         raise ValueError(f'The scenes {reference_scene} and {secondary_scene} are incompatible')
     times = [scene[key] for scene in (reference, secondary) for key in ('start_time', 'end_time')]
     # The reference RSLC's name fields, relabeled as an on-demand ('OD') GUNW made by ASF ('A').
