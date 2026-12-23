@@ -207,6 +207,7 @@ h5py = "*"
 hyp3lib = ">=4,<5"
 pyyaml = "*"
 shapely = "*"
+pip = "*"
 
 [tool.pixi.feature.gpu.pypi-dependencies]
 hyp3_isce3 = { path = ".", editable = true }
