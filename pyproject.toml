@@ -211,6 +211,9 @@ shapely = "*"
 [tool.pixi.feature.gpu.pypi-dependencies]
 hyp3_isce3 = { path = ".", editable = true }
 
+[tool.pixi.feature.gpu.tasks.install-nisarqa]
+cmd = "pip install --no-deps git+https://github.com/isce-framework/nisarqa.git@v17.2.0"
+
 # Only what `python -m setuptools_scm` needs, for the CI job that reads the version.
 [tool.pixi.feature.version]
 platforms = ["linux-64", "linux-aarch64", "osx-64", "osx-arm64"]
@@ -251,6 +254,11 @@ gpu = { features = ["gpu"], no-default-feature = true }
 production = { features = ["py312"], solve-group = "default" }
 version = { features = ["version"], no-default-feature = true }
 
+
+# nisarqa (JPL's NISAR QA) is only on GitHub and declares isce3 as a pip dependency, which pixi cannot
+# resolve, so it is installed without dependencies: every package it needs is already in the environment.
+[tool.pixi.tasks.install-nisarqa]
+cmd = "pip install --no-deps git+https://github.com/isce-framework/nisarqa.git@v17.2.0"
 
 [tool.pixi.tasks.tests]
 cmd = [
