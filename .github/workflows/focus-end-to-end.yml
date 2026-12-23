@@ -26,6 +26,9 @@ jobs:
         with:
           environments: py312
 
+      # nisarqa is not in pixi.lock, so it is installed on its own (see the install-nisarqa task).
+      - run: pixi run -e py312 install-nisarqa
+
       - name: Write the Earthdata login for the downloads
         env:
           EARTHDATA_USERNAME: ${{ secrets.EARTHDATA_LOGIN_USER }}
