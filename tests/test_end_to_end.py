@@ -67,11 +67,19 @@ def skip_if_asf_down():
         pytest.skip(f'ASF server error: {match.group(0)}')
 
 
-def check_gunw(zip_path: Path) -> Path:
-    """Check the zip holds the product and its runconfig, and every unwrapped layer has usable values."""
-    gunw_path = zip_path.with_suffix('.h5')
+def check_zip(zip_path: Path) -> None:
+    """Check the zip holds the product, its runconfig, and nisarqa's stats, summary and report."""
+    stem = zip_path.with_suffix('').name
     with zipfile.ZipFile(zip_path) as product_zip:
-        assert sorted(product_zip.namelist()) == [gunw_path.name, zip_path.with_suffix('.rc.yaml').name]
+        names = set(product_zip.namelist())
+    suffixes = ('.h5', '.rc.yaml', '_QA_STATS.h5', '_QA_SUMMARY.csv', '_QA_REPORT.pdf')
+    assert {f'{stem}{suffix}' for suffix in suffixes} <= names
+
+
+def check_gunw(zip_path: Path) -> Path:
+    """Check the zip's contents, and that every unwrapped layer has usable values."""
+    gunw_path = zip_path.with_suffix('.h5')
+    check_zip(zip_path)
     with h5py.File(gunw_path) as gunw:
         grids = gunw['science/LSAR/GUNW/grids']
         for frequency in grids:
@@ -176,10 +184,9 @@ def test_gunw_without_frequency_b_from_stored_inputs(tmp_path, monkeypatch, stor
 
 
 def check_rslc(zip_path: Path, polarization: str) -> None:
-    """Check the zip holds the product and its runconfig, and the focused image has usable values."""
+    """Check the zip's contents, and that the focused image has usable values."""
     rslc_path = zip_path.with_suffix('.h5')
-    with zipfile.ZipFile(zip_path) as product_zip:
-        assert sorted(product_zip.namelist()) == [rslc_path.name, zip_path.with_suffix('.rc.yaml').name]
+    check_zip(zip_path)
     with h5py.File(rslc_path) as rslc:
         image = rslc[f'science/LSAR/RSLC/swaths/frequencyA/{polarization}'][()]
         assert image.size

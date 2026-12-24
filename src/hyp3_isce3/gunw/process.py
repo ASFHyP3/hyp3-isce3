@@ -36,6 +36,8 @@ from hyp3_isce3.gunw.runconfig import (
 )
 from hyp3_isce3.inputs import get_orbit, get_rslc, get_tec, mosaic_tiles
 from hyp3_isce3.names import decode_name
+from hyp3_isce3.qa import check_input_qa, run_qa
+from hyp3_isce3.search import find_rslc
 
 
 log = logging.getLogger(__name__)
@@ -142,12 +144,14 @@ def process_isce3(
         with h5py.File(gunw_path, 'r') as gunw:
             band = next(iter(gunw['science']))
             granule_id = gunw[f'science/{band}/identification/granuleId'][()].decode()
+        # QA reads the GUNW from where the runconfig names it, so it runs before the renames.
+        qa_paths = run_qa('gunw_qa', yaml_path, Path('qa_insar/gunw'), granule_id)
         gunw_path = gunw_path.rename(f'{granule_id}.h5')
         yaml_path = yaml_path.rename(f'{granule_id}.rc.yaml')
 
         with zipfile.ZipFile(f'{granule_id}.zip', 'w', zipfile.ZIP_DEFLATED) as zip_ref:
-            zip_ref.write(str(gunw_path))
-            zip_ref.write(str(yaml_path))
+            for path in [gunw_path, yaml_path, *qa_paths]:
+                zip_ref.write(str(path))
     return run_dir / f'{granule_id}.zip'
 
 
@@ -178,6 +182,10 @@ def stage_pair(
     """
     earthaccess.login()
     scenes = (reference_scene, secondary_scene)
+    # Stop before any download if JPL's QA found an input RSLC empty; a local RSLC has no QA summary.
+    for scene in scenes:
+        if not Path(scene).is_file():
+            check_input_qa(find_rslc(scene))
     # The reference and secondary streams run side by side in worker processes. Threads would not
     # help: h5py holds one lock per process, so two scenes would still be read one at a time.
     with ProcessPoolExecutor(max_workers=8, initializer=_init_staging_worker) as pool:

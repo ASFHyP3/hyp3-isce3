@@ -127,7 +127,7 @@ def get_config(runconfig: dict, l0b_paths: list[str], ancillaries: dict, dem_pat
         'sas_output_file': 'output/rslc.h5',
         'sas_config_file': None,
         'product_counter': 1,
-        'qa_output_dir': 'output',
+        'qa_output_dir': 'qa',
     }
 
     # Keep production's CRID, product version, and DOI; label the product as ASF on-demand.
