@@ -22,7 +22,7 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.TOOLS_BOT_PAK }}
 
-      - uses: prefix-dev/setup-pixi@v0.11.3
+      - uses: prefix-dev/setup-pixi@v0.11.4
         with:
           run-install: false
 
@@ -36,7 +36,7 @@ jobs:
       # saved product, so a failure here means the new packages changed the product.
       - name: Sign in to AWS to read the stored inputs
         if: hashFiles('tests/test_end_to_end.py') != ''
-        uses: aws-actions/configure-aws-credentials@v5
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.TEST_DATA_ROLE_ARN }}
           aws-region: us-west-2
