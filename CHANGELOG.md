@@ -10,7 +10,7 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [1.0.0]
 
 ### Added
-- Focusing a NISAR L0B to an RSLC on a GPU: 
+- Focusing a NISAR L0B to an RSLC: 
   - `python -m hyp3_isce3` now dispatches on `++process` (`gunw`, the default, or `focus_l0b`), passing the remaining arguments to that workflow's parser.
   - `++process focus_l0b <L0B granule> --frame <frame>` (new `hyp3_isce3.focus` package). The runconfig is built from the production RSLC's own runconfig for that L0B and frame when one exists, with the same named ancillary files; otherwise `schemas/rslc_fallback.yaml` is filled from the track-frame database and the newest orbit, pointing, and calibration files, and the output is cut to the frame's zero-Doppler span.
   - `++process focus_l0b` takes `--gpu false` to focus on the CPU, for machines without a GPU. The default is still the GPU.
@@ -18,6 +18,7 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - `focus_l0b --subset LON_MIN LAT_MIN LON_MAX LAT_MAX` focuses only that bounding box, streaming just the pulses it needs instead of downloading the L0B (new `hyp3_isce3.focus.subset` module). The AOI is mapped onto the focus output grid with the GUNW crop's corner solve and snapped onto production's multilook lattice; the pulse window comes from isce3's own block planning, widened so the tone-rank RFI blocks tile the same pulses as the production run. The pulses are streamed into a skeleton of the full L0B (every other dataset whole), which is focused as the L0B, so whole-file quantities such as the raw grid and RX channel imbalance are the full file's. With tone-rank RFI mitigation, a quad-pol L0B needs `--polarizations` with a single transmit (e.g. `HH HV`), since each transmit has its own RFI blocks.
   - `schemas/focus_fallback.yaml` is now a production RSLC runconfig of release P05036. It no longer sets the caltone frequency; isce3 reads it from the L0B.
   - `--subset` parsing is shared by the GUNW and focus entry points (`hyp3_isce3.cli`).
+  - A new CI job checks that the needed packages for `focus_l0b` are installed.
 - `schemas/gunw_fallback.yaml`, a production GUNW runconfig (40+5 MHz parameter set) with its frame-specific output grid blanked. It is used when no production GUNW exists on the requested frame; the output projection is then the scene's UTM zone and isce3 sizes the grid from the RSLC. `schemas/gunw_fallback.yaml` is replaced by fallback runconfigs named `gunw_{bandwidth}MHz_{target}.yaml`, one for each frequency A bandwidth (20, 40, 77 MHz) and science target (`solid_earth`, `mountain_glacier`, `ice_sheet`) that production pairs up. Each is a production runconfig of release P05036 with its output grid blanked. `gunw_77MHz_ice_sheet_veryfast.yaml` is included for reference and is never picked automatically.
 - `schemas/gunw_05MHz_solid_earth.yaml` is our own: production makes no GUNW from a 5 MHz frequency A. It is the 40 MHz runconfig with range looks scaled to 5 MHz and the ionosphere correction off.
 - End-to-end tests in `tests/test_end_to_end.py`, skipped by default. The known examples run on pull requests: the README Erta Ale GUNW from ASF when the GUNW code changes, and a focus of a small Cerro Prieto box on the CPU when `src/hyp3_isce3/focus/` changes (`pytest -m asf`). A random recent RSLC pair and a random recent L0B run weekly (`-m weekly`). The Erta Ale pair from inputs stored in S3, compared with a saved product, runs in the monthly `Update pixi lock` workflow (`-m stored`).
@@ -61,7 +62,6 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `process.download_yaml(keyword)` is now `gunw.runconfig.get_gunw_template(frame, bandwidth_mhz)` and returns the runconfig instead of a file path.
 - NISAR product searches now cover the provisional, beta and final collections and put the newest release first, so the GUNW and focus runconfig templates come from it. The ranking is adapted from [hyp3-nisar-cv](https://github.com/ASFHyP3/hyp3-nisar-cv) by @asjohnston-asf and @sb85.
 - A 40 or 20 MHz pair where either RSLC has no frequency B now runs with the ionosphere correction off, with a warning, instead of failing in isce3 after the downloads.
-- `focus_l0b` no longer crashes at startup in the GPU image, which lacks packages only the GUNW workflow needs. A new CI job checks this.
 - The runconfig template is now chosen by frame and frequency A bandwidth. A frame can hold production GUNWs of several bandwidths, and the first one found was used whatever its mode, giving e.g. a 20 MHz pair the 40 MHz multilook looks.
 
 ### Removed
