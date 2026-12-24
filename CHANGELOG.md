@@ -15,6 +15,8 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A monthly `Update pixi lock` GitHub workflow re-solves `pixi.lock` to the newest versions `pyproject.toml` allows, runs the stored end-to-end GUNW test on them, and opens a pull request that lists what changed and says whether the test passed. isce3 stays at its pin.
 - A weekly `Update isce3` GitHub workflow opens a pull request when conda-forge has a newer isce3 release built for every supported platform and Python version.
 - Before cropping or processing, both RSLCs are checked for the polarizations the runconfig processes, including any the ionosphere correction lists for itself. A pair may now differ in polarization mode (e.g. a dual-pol production RSLC with an HH-only refocus) as long as both hold every processed polarization.
+- A pair may use adjacent frames of the same track and direction (e.g. frame 009 on one date with frame 008 on the next). Adjacent frames overlap by only a few km along track, so use `--subset` over the overlap; frames further apart are still rejected.
+- A pair may mix range bandwidth modes (e.g. a 40+5 MHz dual-pol RSLC with a 20+5 MHz quad-pol RSLC) and single-mode with mixed-mode focused RSLCs. isce3's `bandpass_insar` step filters the wider RSLC to the common band and resamples it to the narrower RSLC's range grid, so the runconfig template is the one for the narrower bandwidth. The polarizations both hold are processed.
 
 ### Changed
 - `++process focus_l0b` no longer downloads L0Bs: every focus streams only the pulses its output needs, as `--subset` already did.

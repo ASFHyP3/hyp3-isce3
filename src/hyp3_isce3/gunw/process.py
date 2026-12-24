@@ -57,8 +57,26 @@ def earlier_granule_first(g1: str, g2: str) -> tuple[str, str]:
     return g2, g1
 
 
+def check_pair(reference_scene: str, secondary_scene: str) -> None:
+    """Check from their names that two RSLCs can form an interferogram.
+
+    Args:
+        reference_scene: Name of the reference scene.
+        secondary_scene: Name of the secondary scene.
+
+    Raises:
+        ValueError: When the scenes differ in track or direction, or their frames are not the same or adjacent.
+    """
+    reference = decode_name(reference_scene, 'RSLC')
+    secondary = decode_name(secondary_scene, 'RSLC')
+    # Require the same track and direction, and the same or an adjacent (overlapping) frame.
+    same_pass = all(reference[key] == secondary[key] for key in ('track', 'direction'))
+    if not same_pass or abs(int(reference['frame']) - int(secondary['frame'])) > 1:
+        raise ValueError(f'The scenes {reference_scene} and {secondary_scene} are incompatible')
+
+
 def get_product_id(reference_scene: str, secondary_scene: str) -> str:
-    """Get a pre-processing name for the pair, and check the scenes are compatible.
+    """Get a pre-processing name for the pair.
 
     This names the working folder before any RSLC is read. The delivered product files are
     named by the granule ID isce3 writes into the GUNW instead (see :func:`process_isce3`), which
@@ -74,9 +92,6 @@ def get_product_id(reference_scene: str, secondary_scene: str) -> str:
     """
     reference = decode_name(reference_scene, 'RSLC')
     secondary = decode_name(secondary_scene, 'RSLC')
-    # The polarizations are left out: check_polarizations compares the RSLCs' with the runconfig's.
-    if any(reference[key] != secondary[key] for key in ('track', 'direction', 'frame', 'mode', 'source')):
-        raise ValueError(f'The scenes {reference_scene} and {secondary_scene} are incompatible')
     times = [scene[key] for scene in (reference, secondary) for key in ('start_time', 'end_time')]
     # The reference RSLC's name fields, relabeled as an on-demand ('OD') GUNW made by ASF ('A').
     return '_'.join(
@@ -113,6 +128,7 @@ def process_isce3(
     """
     # Use the earlier acquisition as the reference regardless of the order passed in.
     reference_scene, secondary_scene = earlier_granule_first(reference_scene, secondary_scene)
+    check_pair(reference_scene, secondary_scene)
     product_id = get_product_id(reference_scene, secondary_scene)
 
     run_dir = Path(product_id).resolve()
@@ -171,9 +187,12 @@ def stage_pair(
         tec_job = pool.submit(get_tec, reference_scene)
         # The JPL runconfig is both our config template (its tail) and the source of the
         # multilook looks the crop aligns to; download once and reuse for both.
-        name = decode_name(reference_scene, 'RSLC')
-        frame = f'{name["track"]}_{name["direction"]}_{name["frame"]}'
-        template_job = pool.submit(get_gunw_template, frame, name['bandwidth_mhz'])
+        names = [decode_name(scene, 'RSLC') for scene in scenes]
+        frame = f'{names[0]["track"]}_{names[0]["direction"]}_{names[0]["frame"]}'
+        # A mixed-bandwidth pair is processed on the narrower RSLC's grid (bandpass_insar resamples the
+        # wider one to it), so the template is the one for the narrower bandwidth.
+        bandwidth_mhz = min(name['bandwidth_mhz'] for name in names)
+        template_job = pool.submit(get_gunw_template, frame, bandwidth_mhz)
 
         if subset:
             # Stream a metadata-only skeleton instead of the full RSLC; it stands in for the

@@ -32,6 +32,7 @@ dynamic = ["version"]
 develop = [
     "setuptools_scm",
     "mypy",
+    "scipy-stubs==1.18.1.1",
     "ruff",
     "pytest",
     "pytest-console-scripts",
