@@ -35,8 +35,6 @@ def test_search_nisar_newest_release_first(monkeypatch):
 
 
 def test_find_rslc_and_find_l0b_take_the_newest_release(monkeypatch):
-    from hyp3_isce3.focus.inputs import find_l0b
-
     names = {
         'RSLC': 'NISAR_L1_PR_RSLC_032_128_D_076_0005_NADV_A_20261009T021032_20261009T021039_{}_N_P_J_001',
         'RRSD': 'NISAR_L0_PR_RRSD_012_019_A_156S_20260203T120501_20260203T121147_{}_F_J_001',
@@ -50,10 +48,26 @@ def test_find_rslc_and_find_l0b_take_the_newest_release(monkeypatch):
 
     monkeypatch.setattr(search.earthaccess, 'search_data', search_data)
     assert search.find_rslc('any')['umm']['GranuleUR'] == names['RSLC'].format('P05036')
-    assert find_l0b('any')['umm']['GranuleUR'] == names['RRSD'].format('P05036')
+    assert search.find_l0b('any')['umm']['GranuleUR'] == names['RRSD'].format('P05036')
 
 
 def test_find_rslc_not_found(monkeypatch):
     monkeypatch.setattr(search.earthaccess, 'search_data', lambda **query: [])
     with pytest.raises(ValueError, match='No NISAR L1 RSLC granule found'):
         search.find_rslc('NISAR_L1_PR_RSLC_missing')
+
+
+def test_find_newest_l0b_reissue(monkeypatch):
+    queries = []
+    l0b = 'NISAR_L0_PR_RRSD_030_019_A_156S_20260907T120456_20260907T121141_P05023_F_J_001'
+
+    def search_nisar(level, product, granule_name):
+        queries.append(granule_name)
+        return [{'umm': {'GranuleUR': granule_name.replace('*', counter)}} for counter in ('002', '001')]
+
+    monkeypatch.setattr(search, 'search_nisar', search_nisar)
+    assert search.find_newest_l0b_reissue(l0b)['umm']['GranuleUR'] == l0b[:-3] + '002'
+    assert queries == [l0b[:-3] + '*']
+
+
+SEGMENT = 'NISAR_L0_PR_RRSD_030_019_A_{}_20260907T{}_20260907T{}_P05023_F_J_{}'

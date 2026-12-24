@@ -19,6 +19,13 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A pair may mix range bandwidth modes (e.g. a 40+5 MHz dual-pol RSLC with a 20+5 MHz quad-pol RSLC) and single-mode with mixed-mode focused RSLCs. isce3's `bandpass_insar` step filters the wider RSLC to the common band and resamples it to the narrower RSLC's range grid, so the runconfig template is the one for the narrower bandwidth. The polarizations both hold are processed.
 
 ### Changed
+- `++process focus_l0b` no longer downloads L0Bs: every focus streams only the pulses its output needs, as `--subset` already did.
+- `++process focus_l0b` focuses frames that span two or three L0Bs, with or without a production runconfig and with `--subset`.
+- On a frame the radar mode changes in, `++process focus_l0b` takes the production runconfig focused from the most L0Bs (the `_M_` RSLC across the modes) where there is one. It took whichever runconfig naming the L0B came first, often a per-mode piece.
+- Without a production runconfig, a frame that runs past its L0Bs is now cut where production cuts it: the output starts about 2.8 s after the first pulse and ends about 1.7 s after the last, each rounded inward to a whole second. It was cut at the first and last pulse.
+- Without a production runconfig, a frame that lies inside its L0Bs now starts on the whole second at or before the frame polygon's start, as production's RSLCs do. It started on the next whole second, 1 s late.
+- The focus code is reorganized: `focus.production` and `focus.fallback` hold the two sources of a run's inputs, and `focus.subset` is split into `subset`, `stream`, `pulses`, `rfi` and `isce3_patches`. `focus.inputs` and `focus.runconfig` are gone.
+- `++process focus_l0b` given a reissued L0B (e.g. `_002`) uses the production runconfig made from its earlier version. The frame's other L0Bs are focused at their newest reissue.
 - `hyp3_isce3` is now an editable dependency of every pixi environment, so `pixi install` gives a working environment. The `install-editable` and `install-editable-gpu` tasks are gone, and the `tests` and `mypy` tasks no longer reinstall anything first.
 - snaphu comes from conda-forge on linux-64, osx-64 and osx-arm64 instead of being compiled with pip on every test run. conda-forge has no linux-aarch64 build, so the `install-snaphu` task and the compilers remain for that platform only.
 - The Docker image is built from a new `production` pixi environment, which leaves out the test, lint and IDE packages. The CPU entrypoint selects that environment with `pixi run -e production`.
@@ -37,6 +44,7 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The orbit search asks CMR for the orbit files covering the scene's time window and picks the best type (POE, MOE, NOE, FOE) from their names, instead of one wildcard name search per type.
 
 ### Fixed
+- Streaming a second L0B could hang on an h5py lock (h5py/h5py#2019); garbage collection is now paused while a remote L0B is open.
 - A `--subset` without exactly four numbers now gives a usage error instead of a traceback.
 - Production runconfigs written by isce3 0.25.16 give the unwrap `mask_type` as a single value; it is wrapped in a list, as the pinned isce3's schema requires.
 - A GUNW pair whose frequency A has no HH layer (e.g. `SVSH` or `DVDV` acquisitions) no longer fails with "Requested polarization HH not found" ([#46](https://github.com/ASFHyP3/hyp3-isce3/issues/46)). The runconfig template's frequency A polarization list, which is another pair's, is replaced by every frequency A polarization both RSLCs hold. A dual-pol pair therefore now yields a GUNW with both polarizations (e.g. HH and HV) where it gave HH only. A pair with no frequency A polarization in common is rejected before any cropping.
