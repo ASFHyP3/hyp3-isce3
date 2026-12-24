@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 import pytest
 import requests
@@ -14,7 +15,7 @@ ROUTINE_FAILS = (
 )
 
 
-def _granule(urls: list[str]) -> dict:
+def _granule(urls: list[str]) -> Any:
     return {'umm': {'GranuleUR': NAME, 'RelatedUrls': [{'URL': url} for url in urls]}}
 
 
