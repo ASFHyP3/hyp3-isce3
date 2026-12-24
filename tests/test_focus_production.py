@@ -70,6 +70,7 @@ def test_find_production_runconfig_takes_the_rslc_of_the_named_l0b(monkeypatch, 
 
     for name in (L0B, L0B[:-3] + '002'):
         found = production.find_production_runconfig(name, 76)
+        assert found is not None
         assert found['runconfig']['groups']['input_file_group']['input_file_path'] == [f'/job/{L0B}.h5']
     other_crid = L0B.replace('P05023', 'P05036')
     assert production.find_production_runconfig(other_crid, 76) is None
@@ -90,7 +91,7 @@ def test_find_production_l0bs_keeps_the_named_version(monkeypatch):
 def test_production_inputs_reads_them_from_the_runconfig(monkeypatch):
     names = [SEGMENT.format('156S', '120456', '121141', '001'), SEGMENT.format('238S', '121141', '121144', '001')]
     start, end = datetime(2026, 9, 7, 12, 11, 14, tzinfo=UTC), datetime(2026, 9, 7, 12, 11, 50, tzinfo=UTC)
-    runconfig = {
+    runconfig: dict = {
         'runconfig': {
             'groups': {
                 'dynamic_ancillary_file_group': {'orbit': '/job/ORB.xml'},
@@ -103,7 +104,8 @@ def test_production_inputs_reads_them_from_the_runconfig(monkeypatch):
     monkeypatch.setattr(production, 'get_named_ancillaries', lambda group: {'orbit': Path(group['orbit']).name})
     monkeypatch.setattr(production, 'find_production_l0bs', lambda l0b_name, production_names: production_names)
 
-    assert production.production_inputs(names[0], 21) == (runconfig, {'orbit': 'ORB.xml'}, names)
+    expected: tuple = (runconfig, {'orbit': 'ORB.xml'}, names)
+    assert production.production_inputs(names[0], 21) == expected
     # Production's output times are kept as they are.
     assert runconfig['runconfig']['groups']['processing']['output_grid'] == {'start_time': start, 'end_time': end}
 
@@ -143,5 +145,6 @@ def test_find_production_runconfig_prefers_the_rslc_across_modes(monkeypatch, tm
 
     for name in (first, second):
         found = production.find_production_runconfig(name, 74)
+        assert found is not None
         inputs = found['runconfig']['groups']['input_file_group']['input_file_path']
         assert inputs == [f'/job/{first}.h5', f'/job/{second}.h5']

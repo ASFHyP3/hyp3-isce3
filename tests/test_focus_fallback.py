@@ -167,7 +167,7 @@ def test_get_frame_times_spans_the_polygon_vertices(monkeypatch):
         position = radius * np.array([np.cos(angle), 0.0, np.sin(angle)])
         velocity = radius * rate * np.array([-np.sin(angle), 0.0, np.cos(angle)])
         states.append(
-            isce3.core.StateVector(isce3.core.DateTime(epoch + timedelta(seconds=seconds)), position, velocity)
+            isce3.core.StateVector(isce3.core.DateTime(epoch + timedelta(seconds=float(seconds))), position, velocity)
         )
     monkeypatch.setattr(fallback, 'load_orbit_from_xml', lambda path: isce3.core.Orbit(states))
 
@@ -186,11 +186,11 @@ def test_get_frame_times_spans_the_polygon_vertices(monkeypatch):
 
 
 def test_fallback_inputs_cuts_the_pass_to_the_frame_polygon(monkeypatch):
-    groups = {'geometry': {'track_frame_polygon': 'polygon'}, 'processing': {'output_grid': {}}}
+    groups: dict = {'geometry': {'track_frame_polygon': 'polygon'}, 'processing': {'output_grid': {}}}
     runconfig = {'runconfig': {'groups': groups}}
     frame_times = (datetime(2026, 10, 9, 2, 10, 40, tzinfo=UTC), datetime(2026, 10, 9, 2, 11, 10, tzinfo=UTC))
     l0b_times = (datetime(2026, 10, 9, 2, 10, 28, tzinfo=UTC), datetime(2026, 10, 9, 2, 11, 16, tzinfo=UTC))
-    calls = {}
+    calls: dict = {}
     monkeypatch.setattr(fallback, 'get_fallback_template', lambda l0b_name, frame: runconfig)
     monkeypatch.setattr(
         fallback, 'get_latest_ancillaries', lambda start, end: {'orbit': 'ORB.xml', 'times': (start, end)}
@@ -205,7 +205,8 @@ def test_fallback_inputs_cuts_the_pass_to_the_frame_polygon(monkeypatch):
     found = fallback.fallback_inputs(L0B, 76)
 
     # The ancillaries are searched on the named L0B's times, and the L0B segments on the frame's.
-    assert found == (runconfig, {'orbit': 'ORB.xml', 'times': l0b_times}, ['segment'])
+    expected: tuple = (runconfig, {'orbit': 'ORB.xml', 'times': l0b_times}, ['segment'])
+    assert found == expected
     assert groups['processing']['output_grid'] == {'start_time': frame_times[0], 'end_time': frame_times[1]}
     assert calls['get_frame_times'] == ('ORB.xml', 'polygon', l0b_times)
     assert calls['find_l0b_segments'] == (L0B, *frame_times)

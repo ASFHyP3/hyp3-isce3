@@ -22,7 +22,9 @@ def test_stream_pulses_whole_frame_skips_the_grid_cut_and_rfi_alignment(monkeypa
     yaml_path = tmp_path / 'focus.yaml'
     yaml_path.write_text('unchanged')
     runconfig = {'runconfig': {'groups': {'input_file_group': {'input_file_path': ['a.h5', 'b.h5']}}}}
+    granules: list = ['granule a', 'granule b']
     filled, read = [], []
+    opened_reads = contextlib.nullcontext()
 
     def not_called(*args):
         raise AssertionError('the grid cut and RFI alignment are for a subset only')
@@ -31,6 +33,10 @@ def test_stream_pulses_whole_frame_skips_the_grid_cut_and_rfi_alignment(monkeypa
     def open_remote_l0b(granule):
         yield f'remote {granule}'
 
+    def read_filled_pulses(*args):
+        read.append(args)
+        return opened_reads
+
     config = SimpleNamespace(runconfig=SimpleNamespace(groups='groups'))
     monkeypatch.setattr(process.nisar_focus, 'load_config', lambda path: config)
     monkeypatch.setattr(process, 'focus_geometry', lambda cfg: 'geometry')
@@ -38,13 +44,13 @@ def test_stream_pulses_whole_frame_skips_the_grid_cut_and_rfi_alignment(monkeypa
     monkeypatch.setattr(process, 'pulse_windows', lambda path, epoch, begin, end: {'H': (path, begin, end)})
     monkeypatch.setattr(process, 'open_remote_l0b', open_remote_l0b)
     monkeypatch.setattr(process, 'fill_pulses', lambda skeleton, windows, remote: filled.append((skeleton, remote)))
-    monkeypatch.setattr(process, 'read_filled_pulses', lambda *args: read.append(args) or 'reads')
+    monkeypatch.setattr(process, 'read_filled_pulses', read_filled_pulses)
     for name in ('production_rfi_blocks', 'output_grid_for_subset', 'align_rfi_spans'):
         monkeypatch.setattr(process, name, not_called)
 
-    reads = process.stream_pulses(yaml_path, runconfig, ['granule a', 'granule b'], 'l0b', 20, None, None)
+    reads = process.stream_pulses(yaml_path, runconfig, granules, 'l0b', 20, None, None)
 
-    assert reads == 'reads'
+    assert reads is opened_reads
     assert yaml_path.read_text() == 'unchanged'
     assert filled == [('a.h5', 'remote granule a'), ('b.h5', 'remote granule b')]
     windows = [{'H': ('a.h5', 1.0, 2.0)}, {'H': ('b.h5', 1.0, 2.0)}]
@@ -62,7 +68,7 @@ def stage_with(monkeypatch, tmp_path, production_found):
     # Each L0B footprint is a box that runs past the frame on one side.
     footprints = {'first': shapely.box(-1.0, 0.5, 1.0, 1.5), 'second': shapely.box(1.0, 0.5, 3.0, 1.5)}
     found = (template, {'orbit': 'ORB.xml'}, granules)
-    calls = {}
+    calls: dict = {}
 
     @contextlib.contextmanager
     def open_remote_l0b(granule):
