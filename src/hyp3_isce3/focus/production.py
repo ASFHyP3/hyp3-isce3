@@ -30,6 +30,10 @@ ANCILLARY_COLLECTIONS = {
 def find_production_runconfig(l0b_name: str, frame: int) -> dict | None:
     """Download the runconfig of the production RSLC focused from this L0B on this frame.
 
+    A frame the radar mode changes in has an RSLC per mode and often one across the modes (named _M_,
+    focused from every L0B of the frame). The one focused from the most L0Bs is taken, so the frame is
+    focused whole where production did so.
+
     Args:
         l0b_name: Name of the L0B granule.
         frame: Frame number.
@@ -44,6 +48,8 @@ def find_production_runconfig(l0b_name: str, frame: int) -> dict | None:
     except ValueError:
         return None
 
+    # Results come preferred version first, and the first of the runconfigs with the most L0Bs is kept.
+    found = None
     for granule in results:
         rslc_name = granule['umm']['GranuleUR']
         yaml_url = asf.granule_search(rslc_name).find_urls(pattern=r'\.rc\.yaml')[0]
@@ -51,16 +57,18 @@ def find_production_runconfig(l0b_name: str, frame: int) -> dict | None:
         # asf_search skips the download if the file exists, so clear any leftover from a crashed run.
         template.unlink(missing_ok=True)
         asf.download_url(url=yaml_url, path='./', filename=template.name)
-        # An RSLC frame can span two L0Bs, and a frame can have one RSLC per radar mode; keep this runconfig
-        # only if the requested L0B is among its inputs. Compared without the counter, so a reissued L0B (_002)
-        # finds the RSLC made from its _001.
+        # Only a runconfig with the requested L0B among its inputs is this L0B's. Compared without the counter,
+        # so a reissued L0B (_002) finds the RSLC made from its _001.
         runconfig = yaml.safe_load(template.read_text())
         template.unlink()
         inputs = [Path(p).stem for p in runconfig['runconfig']['groups']['input_file_group']['input_file_path']]
-        if without_counter(l0b_name) in [without_counter(name) for name in inputs]:
-            log.info(f'Using the production runconfig of {rslc_name}')
-            return runconfig
-    return None
+        names_l0b = without_counter(l0b_name) in [without_counter(name) for name in inputs]
+        if names_l0b and (found is None or len(inputs) > found[2]):
+            found = (rslc_name, runconfig, len(inputs))
+    if found is None:
+        return None
+    log.info(f'Using the production runconfig of {found[0]}, focused from {found[2]} L0B(s)')
+    return found[1]
 
 
 def get_ancillary_by_name(short_name: str, filename: str) -> str:

@@ -17,11 +17,12 @@ from nisar.workflows import focus as nisar_focus
 
 log = logging.getLogger(__name__)
 
-# Where production starts and ends an RSLC whose raw data starts or ends inside the frame, measured on 25
-# production RSLCs (scratch/production_edge_rule.py): the first whole second at least 2.71 to 2.80 s after the
-# first pulse, and the last whole second at most 1.68 to 2.03 s after the last pulse.
-START_AFTER_FIRST_PULSE = timedelta(seconds=2.75)
-END_AFTER_LAST_PULSE = timedelta(seconds=2)
+# Where production starts and ends an RSLC whose raw data starts or ends inside the frame, fitted to 203 edges of
+# production RSLCs in 19 radar modes (scratch/production_edge_rule_fit.py): the first whole second at least 2.777
+# to 2.790 s after the first pulse, and the last whole second at most 1.710 to 1.753 s after the last pulse.
+# These reproduce 198 of the 203; four of the others end 2 to 5 s before the last pulse.
+START_AFTER_FIRST_PULSE = timedelta(seconds=2.785)
+END_AFTER_LAST_PULSE = timedelta(seconds=1.73)
 
 
 def to_datetime(epoch: isce3.core.DateTime) -> datetime:
@@ -33,7 +34,7 @@ def cut_to_raw(start_time: datetime, end_time: datetime, l0b_paths: list[str]) -
     """Cut a frame's time span to what production focuses from its L0Bs, and round it inward to whole seconds.
 
     A frame can run past the last L0B of a datatake, and the RSLC is then partial: production starts it
-    2.75 s after the first pulse and ends it 2 s after the last. Whole seconds sit
+    about 2.8 s after the first pulse and ends it about 1.7 s after the last. Whole seconds sit
     on isce3's azimuth lattice (1/PRF from midnight), as production's output times do, so an explicit
     start_time, which skips isce3's snap to that lattice, lines up with the production RSLC's lines.
 

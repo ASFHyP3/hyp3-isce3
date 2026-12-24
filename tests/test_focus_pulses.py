@@ -40,18 +40,19 @@ def test_cut_to_raw_rounds_inward_to_whole_seconds(monkeypatch):
 def test_cut_to_raw_clips_a_frame_past_the_pulses(monkeypatch, caplog):
     monkeypatch.setattr(pulses, 'open_rrsd', lambda path: PulseTimes(10.25, 80.75))
     # The first pulse is at 10.25 s and the last at 80.75 s. As in production, the output starts on the first
-    # whole second 2.75 s after the first pulse and ends on the last whole second 2 s after the last.
-    assert pulses.cut_to_raw(at(5), at(60), ['l0b.h5']) == (at(13), at(60))
+    # whole second 2.785 s after the first pulse and ends on the last whole second 1.73 s after the last.
+    assert pulses.cut_to_raw(at(5), at(60), ['l0b.h5']) == (at(14), at(60))
     assert pulses.cut_to_raw(at(20), at(90), ['l0b.h5']) == (at(20), at(82))
     assert caplog.text.count('extends past the L0Bs') == 2
 
 
 def test_cut_to_raw_matches_production_edges(monkeypatch):
     # Pulse and output times of production RSLCs whose L0B starts or ends inside the frame (seconds of a minute).
-    for first_pulse, production_start in ((33.202204, 36), (55.309819, 59), (58.972854, 62), (56.184761, 59)):
+    # The middle two of each are the measured edges either side of the whole-second jump.
+    for first_pulse, production_start in ((33.202204, 36), (41.209534, 44), (41.223401, 45), (58.972854, 62)):
         monkeypatch.setattr(pulses, 'open_rrsd', lambda path, first=first_pulse: PulseTimes(first, 200.0))
         assert pulses.cut_to_raw(at(0), at(100), ['l0b.h5'])[0] == at(production_start)
-    for last_pulse, production_end in ((43.454492, 45), (41.965325, 43), (53.923119, 55), (41.324570, 43)):
+    for last_pulse, production_end in ((43.454492, 45), (1.246798, 2), (48.290117, 50), (53.923119, 55)):
         monkeypatch.setattr(pulses, 'open_rrsd', lambda path, last=last_pulse: PulseTimes(0.0, last))
         assert pulses.cut_to_raw(at(20), at(100), ['l0b.h5'])[1] == at(production_end)
 
@@ -63,4 +64,4 @@ def test_cut_to_raw_spans_the_first_to_the_last_l0b(monkeypatch):
         'last.h5': PulseTimes(41.0, 80.75),
     }
     monkeypatch.setattr(pulses, 'open_rrsd', lambda path: readers[path])
-    assert pulses.cut_to_raw(at(5), at(90), ['first.h5', 'middle.h5', 'last.h5']) == (at(13), at(82))
+    assert pulses.cut_to_raw(at(5), at(90), ['first.h5', 'middle.h5', 'last.h5']) == (at(14), at(82))

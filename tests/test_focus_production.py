@@ -111,3 +111,37 @@ def test_production_inputs_reads_them_from_the_runconfig(monkeypatch):
 def test_production_inputs_none_without_a_production_rslc(monkeypatch):
     monkeypatch.setattr(production, 'find_production_runconfig', lambda l0b_name, frame: None)
     assert production.production_inputs(L0B, 76) is None
+
+
+def test_find_production_runconfig_prefers_the_rslc_across_modes(monkeypatch, tmp_path):
+    # 106_D_074 on 2026-05-04 has an RSLC per mode and one across both; either L0B finds the one across both.
+    monkeypatch.chdir(tmp_path)
+    l0b = 'NISAR_L0_PR_RRSD_019_106_D_{}_20260504T{}_20260504T{}_P05023_F_J_001'
+    first, second = l0b.format('201S', '132945', '133144'), l0b.format('217S', '133144', '133216')
+    rslc = 'NISAR_L1_PR_RSLC_019_106_D_074_{}_20260504T{}_20260504T{}_P05023_N_{}_J_001'
+    rslcs = {
+        rslc.format('2005_QPDH_A', '133135', '133144', 'P'): [first],
+        rslc.format('2005_DHDH_M', '133135', '133210', 'F'): [first, second],
+        rslc.format('4005_DHDH_A', '133148', '133210', 'P'): [second],
+    }
+
+    class Results:
+        def __init__(self, name):
+            self.name = name
+
+        def find_urls(self, pattern):
+            return [self.name]
+
+    def download_url(url, path, filename):
+        inputs = [f'/job/{name}.h5' for name in rslcs[url]]
+        runconfig = {'runconfig': {'groups': {'input_file_group': {'input_file_path': inputs}}}}
+        (tmp_path / filename).write_text(yaml.safe_dump(runconfig))
+
+    monkeypatch.setattr(production, 'search_nisar', lambda *args, **kwargs: [{'umm': {'GranuleUR': n}} for n in rslcs])
+    monkeypatch.setattr(production.asf, 'granule_search', Results)
+    monkeypatch.setattr(production.asf, 'download_url', download_url)
+
+    for name in (first, second):
+        found = production.find_production_runconfig(name, 74)
+        inputs = found['runconfig']['groups']['input_file_group']['input_file_path']
+        assert inputs == [f'/job/{first}.h5', f'/job/{second}.h5']
