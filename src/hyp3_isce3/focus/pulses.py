@@ -31,10 +31,11 @@ def to_datetime(epoch: isce3.core.DateTime) -> datetime:
 
 
 def cut_to_raw(start_time: datetime, end_time: datetime, l0b_paths: list[str]) -> tuple[datetime, datetime]:
-    """Cut a frame's time span to what production focuses from its L0Bs, and round it inward to whole seconds.
+    """Cut a frame's time span to what production focuses from its L0Bs, on whole seconds.
 
     A frame can run past the last L0B of a datatake, and the RSLC is then partial: production starts it
-    about 2.8 s after the first pulse and ends it about 1.7 s after the last. Whole seconds sit
+    about 2.8 s after the first pulse and ends it about 1.7 s after the last. Inside the L0Bs, both of the
+    frame's times are rounded down to the whole second, as production's are. Whole seconds sit
     on isce3's azimuth lattice (1/PRF from midnight), as production's output times do, so an explicit
     start_time, which skips isce3's snap to that lattice, lines up with the production RSLC's lines.
 
@@ -51,13 +52,15 @@ def cut_to_raw(start_time: datetime, end_time: datetime, l0b_paths: list[str]) -
     last_epoch, last_times = open_rrsd(l0b_paths[-1]).getPulseTimes()
     earliest = to_datetime(first_epoch) + timedelta(seconds=first_times[0]) + START_AFTER_FIRST_PULSE
     latest = to_datetime(last_epoch) + timedelta(seconds=last_times[-1]) + END_AFTER_LAST_PULSE
+    # The raw edges round inward: the first whole second at or after earliest, the last at or before latest.
+    if earliest.microsecond:
+        earliest = earliest.replace(microsecond=0) + timedelta(seconds=1)
+    latest = latest.replace(microsecond=0)
+    # The frame's own times both round down, as production's do (019_106_D_074: 13:31:35.706 starts at 13:31:35).
+    start_time, end_time = start_time.replace(microsecond=0), end_time.replace(microsecond=0)
     if start_time < earliest or end_time > latest:
         log.warning('The frame extends past the L0Bs; the RSLC covers only the part of the frame they hold.')
         start_time, end_time = max(start_time, earliest), min(end_time, latest)
-
-    if start_time.microsecond:
-        start_time = start_time.replace(microsecond=0) + timedelta(seconds=1)
-    end_time = end_time.replace(microsecond=0)
     log.info(f'Frame zero-Doppler span: {start_time} to {end_time}')
     return start_time, end_time
 

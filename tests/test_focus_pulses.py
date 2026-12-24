@@ -32,9 +32,23 @@ def test_cut_to_raw_keeps_a_frame_inside_the_pulses(monkeypatch, caplog):
     assert 'extends past' not in caplog.text
 
 
-def test_cut_to_raw_rounds_inward_to_whole_seconds(monkeypatch):
+def test_cut_to_raw_rounds_frame_times_down_to_whole_seconds(monkeypatch):
     monkeypatch.setattr(pulses, 'open_rrsd', lambda path: PulseTimes(10.25, 80.75))
-    assert pulses.cut_to_raw(at(20.4), at(60.6), ['l0b.h5']) == (at(21), at(60))
+    assert pulses.cut_to_raw(at(20.4), at(60.6), ['l0b.h5']) == (at(20), at(60))
+
+
+def test_cut_to_raw_matches_production_full_frames(monkeypatch):
+    monkeypatch.setattr(pulses, 'open_rrsd', lambda path: PulseTimes(0.0, 200.0))
+    # Frame polygon spans and production output times of 019_106_D_074 and 004_057_A_142 (seconds of a minute).
+    assert pulses.cut_to_raw(at(35.706), at(71.331), ['l0b.h5']) == (at(35), at(71))
+    assert pulses.cut_to_raw(at(39.926), at(77.145), ['l0b.h5']) == (at(39), at(77))
+
+
+def test_cut_to_raw_clips_a_frame_start_inside_the_raw_edge_second(monkeypatch, caplog):
+    monkeypatch.setattr(pulses, 'open_rrsd', lambda path: PulseTimes(10.25, 80.75))
+    # The raw edge allows 14 s at the earliest, so a frame start of 13.5 s is not rounded down to 13 s.
+    assert pulses.cut_to_raw(at(13.5), at(60), ['l0b.h5']) == (at(14), at(60))
+    assert 'extends past the L0Bs' in caplog.text
 
 
 def test_cut_to_raw_clips_a_frame_past_the_pulses(monkeypatch, caplog):
