@@ -10,6 +10,7 @@ from pathlib import Path
 import earthaccess
 import h5py
 from hyp3lib.aws import upload_file_to_s3
+from hyp3lib.util import string_is_true
 from nisar.products.readers import SLC
 from nisar.workflows import h5_prep, insar
 from nisar.workflows.insar_runconfig import InsarRunConfig
@@ -23,6 +24,7 @@ from hyp3_isce3.crop_rslc import (
     stream_skeleton,
 )
 from hyp3_isce3.grid import get_multilook_looks
+from hyp3_isce3.gunw import isce3_fast
 from hyp3_isce3.gunw.inputs import get_tropo
 from hyp3_isce3.gunw.runconfig import (
     RUNCONFIG_OVERRIDES,
@@ -111,6 +113,7 @@ def process_isce3(
     secondary_scene: str,
     subset: list[float] | None = None,
     runconfig_overrides: dict[str, object] | None = None,
+    fast: bool = False,
 ) -> Path:
     """Run the isce3 InSAR workflow to produce a GUNW for a pair of RSLCs.
 
@@ -122,6 +125,8 @@ def process_isce3(
         secondary_scene: Name of the other input scene.
         subset: Optional WGS84 bounding box [lon_min, lat_min, lon_max, lat_max] to subset the output GUNW.
         runconfig_overrides: Runconfig settings to change, from :func:`parse_runconfig_overrides`.
+        fast: Run isce3 through :func:`hyp3_isce3.gunw.isce3_fast.fast_run`, which is quicker but whose
+            products are not bit-identical to the standard run's.
 
     Returns:
         zip_path: Absolute path of the zip holding the GUNW h5 file and its runconfig.
@@ -135,7 +140,7 @@ def process_isce3(
     run_dir.mkdir(exist_ok=True)
     with contextlib.chdir(run_dir):
         yaml_path = stage_pair(reference_scene, secondary_scene, subset, runconfig_overrides)
-        gunw_path = run_insar(yaml_path)
+        gunw_path = run_insar(yaml_path, fast)
         # Name the product by the granule ID isce3 wrote into it, which follows the NISAR GUNW
         # filename convention: isce3 derives the GUNW mode and polarization codes from the RSLCs'
         # bandwidths and processed polarizations, and uses the (cropped) acquisition times.
@@ -261,11 +266,12 @@ def stage_pair(
     )
 
 
-def run_insar(yaml_path: Path) -> Path:
+def run_insar(yaml_path: Path, fast: bool = False) -> Path:
     """Run the isce3 InSAR workflow.
 
     Args:
         yaml_path: Path of the runconfig.
+        fast: Run isce3 with the speedups in :mod:`hyp3_isce3.gunw.isce3_fast` instead of the standard workflow.
 
     Returns:
         output: Path of the GUNW h5 file.
@@ -295,7 +301,11 @@ def run_insar(yaml_path: Path) -> Path:
 
     _, out_paths = h5_prep.get_products_and_paths(insar_runcfg.cfg)
 
-    insar.run(cfg=insar_runcfg.cfg, out_paths=out_paths, run_steps=run_steps)
+    if fast:
+        # Same steps and runconfig with idle cores put to work; not always bit-identical to the standard run.
+        isce3_fast.fast_run(insar_runcfg.cfg, out_paths, yaml_path)
+    else:
+        insar.run(cfg=insar_runcfg.cfg, out_paths=out_paths, run_steps=run_steps)
 
     output = Path('output/GUNW_product.h5')
     if not output.exists():
@@ -328,6 +338,13 @@ def main() -> None:
         nargs='*',
         help=f'isce3 runconfig settings to change, as KEY=VALUE. Allowed keys: {sorted(RUNCONFIG_OVERRIDES)}',
     )
+    parser.add_argument(
+        '--fast',
+        # HyP3 job specs can only pass a value, so this is --fast true rather than a bare flag
+        type=string_is_true,
+        default=False,
+        help='Run isce3 with parallel and overlapped steps. Quicker, but the GUNW is not bit-identical to a SDS run',
+    )
 
     args = parser.parse_args()
 
@@ -346,7 +363,9 @@ def main() -> None:
 
     # process_isce3 orders the pair itself (earlier acquisition becomes the reference).
     granule_1, granule_2 = args.granules
-    product_file = process_isce3(granule_1, granule_2, subset=args.subset, runconfig_overrides=runconfig_overrides)
+    product_file = process_isce3(
+        granule_1, granule_2, subset=args.subset, runconfig_overrides=runconfig_overrides, fast=args.fast
+    )
 
     if args.bucket:
         upload_file_to_s3(product_file, args.bucket, args.bucket_prefix)
