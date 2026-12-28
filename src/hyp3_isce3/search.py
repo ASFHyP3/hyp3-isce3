@@ -1,8 +1,13 @@
 """Find NISAR products in CMR across their maturity collections."""
 
+import logging
+
 import earthaccess
 
-from hyp3_isce3.names import granule_priority
+from hyp3_isce3.names import granule_priority, without_counter
+
+
+log = logging.getLogger(__name__)
 
 
 # A NISAR product's maturity is baked into its CMR collection short-name, and granules are
@@ -51,3 +56,16 @@ def search_nisar(level: str, product: str, **query: str) -> list[earthaccess.Dat
 def find_rslc(scene_name: str) -> earthaccess.DataGranule:
     """Find a NISAR RSLC granule by name, whichever maturity collection holds it."""
     return search_nisar('L1', 'RSLC', granule_ur=scene_name)[0]
+
+
+def find_l0b(granule_name: str) -> earthaccess.DataGranule:
+    """Find a NISAR L0B granule by name, whichever maturity collection holds it."""
+    return search_nisar('L0B', 'RRSD', granule_ur=granule_name)[0]
+
+
+def find_newest_l0b_reissue(granule_name: str) -> earthaccess.DataGranule:
+    """Find the newest reissue of an L0B: the highest version counter of the same pipeline, CRID and times."""
+    granule = search_nisar('L0B', 'RRSD', granule_name=f'{without_counter(granule_name)}_*')[0]
+    if granule['umm']['GranuleUR'] != granule_name:
+        log.warning(f'Using {granule["umm"]["GranuleUR"]}, the newest reissue of {granule_name}')
+    return granule
