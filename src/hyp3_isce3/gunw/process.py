@@ -73,6 +73,11 @@ def check_pair(reference_scene: str, secondary_scene: str) -> None:
     same_pass = all(reference[key] == secondary[key] for key in ('track', 'direction'))
     if not same_pass or abs(int(reference['frame']) - int(secondary['frame'])) > 1:
         raise ValueError(f'The scenes {reference_scene} and {secondary_scene} are incompatible')
+    if reference['crid'] != secondary['crid']:
+        log.warning(
+            f"RSLCs have different CRIDs ({reference['crid']} and {secondary['crid']}); "
+            'the ionospheric correction may contain large along-range ramps.'
+        )
 
 
 def get_product_id(reference_scene: str, secondary_scene: str) -> str:
