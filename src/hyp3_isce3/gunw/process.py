@@ -75,7 +75,7 @@ def check_pair(reference_scene: str, secondary_scene: str) -> None:
         raise ValueError(f'The scenes {reference_scene} and {secondary_scene} are incompatible')
     if reference['crid'] != secondary['crid']:
         log.warning(
-            f"RSLCs have different CRIDs ({reference['crid']} and {secondary['crid']}); "
+            f'RSLCs have different CRIDs ({reference["crid"]} and {secondary["crid"]}); '
             'the ionospheric correction may contain large along-range ramps.'
         )
 
