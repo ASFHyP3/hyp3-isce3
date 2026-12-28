@@ -1,0 +1,6 @@
+# Local environments and outputs; .git stays, setuptools_scm reads the version from it.
+.pixi
+data
+figures
+out
+scratch
