@@ -38,12 +38,15 @@ COPY --chown=1000:1000 pyproject.toml pixi.lock ./
 # No GPU exists at build time, so declare the CUDA version for pixi's cuda system requirement. As a build
 # argument it reaches every pixi call below (each checks it) but not the runtime image, which has the real driver.
 ARG CONDA_OVERRIDE_CUDA=12.9
-RUN pixi install --locked -e gpu && \
-  pixi shell-hook -e gpu -s bash >> /home/ubuntu/.profile
+# Install the locked dependencies before the source is copied, so this layer is cached until they change.
+# hyp3_isce3 itself is skipped here: it is an editable install of the source, which is not copied yet.
+RUN pixi install --frozen -e gpu --skip hyp3-isce3 && \
+  pixi shell-hook --frozen --no-install -e gpu -s bash >> /home/ubuntu/.profile
 
 COPY --chown=1000:1000 . .
 
-RUN pixi run -e gpu install-editable-gpu
+# Check the lock file against pyproject.toml and install hyp3_isce3.
+RUN pixi install --locked -e gpu
 
 
 WORKDIR /home/ubuntu/

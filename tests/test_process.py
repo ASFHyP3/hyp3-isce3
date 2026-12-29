@@ -1,19 +1,23 @@
+"""Tests for the GUNW runconfig, product name and pair handling (hyp3_isce3.gunw)."""
+
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import pytest
 import yaml
 
-from hyp3_isce3 import process
-from hyp3_isce3.crop_rslc import get_multilook_looks
-from hyp3_isce3.process import download_yaml, get_config
+from hyp3_isce3.grid import get_multilook_looks
+from hyp3_isce3.gunw import process, runconfig
+from hyp3_isce3.gunw.runconfig import get_config, get_gunw_template, get_processed_polarizations
 
 
 REFERENCE = 'NISAR_L1_PR_RSLC_005_019_A_011_4005_DHDH_A_20251111T120539_20251111T120614_P05023_N_F_J_001'
 SECONDARY = 'NISAR_L1_PR_RSLC_006_019_A_011_4005_DHDH_A_20251123T120540_20251123T120614_P05023_N_F_J_001'
 
 
-def _write_template(path: Path) -> Path:
-    """Write a production-like GUNW runconfig with job-local paths and production identity."""
-    template = {
+def _make_template() -> dict:
+    """Return a production-like GUNW runconfig with job-local paths and production identity."""
+    return {
         'runconfig': {
             'name': 'NISAR_INSAR_RUNCONFIG',
             'groups': {
@@ -62,16 +66,12 @@ def _write_template(path: Path) -> Path:
             },
         }
     }
-    path.write_text(yaml.safe_dump(template, sort_keys=False))
-    return path
 
 
 def _get_config(
-    tmp_path: Path,
     subset_utm: tuple[float, float, float, float] | None = None,
     output_epsg: int | None = None,
 ) -> dict:
-    template = _write_template(tmp_path / 'temp.yaml')
     yaml_path = get_config(
         f'{REFERENCE}.h5',
         f'{SECONDARY}.h5',
@@ -82,7 +82,7 @@ def _get_config(
         'DEM.tif',
         'TEC.json',
         'WMASK.vrt',
-        template,
+        _make_template(),
         subset_utm=subset_utm,
         output_epsg=output_epsg,
     )
@@ -91,7 +91,7 @@ def _get_config(
 
 def test_get_config(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)  # get_config writes insar.yaml to cwd
-    groups = _get_config(tmp_path)
+    groups = _get_config()
 
     # Our inputs and ancillary files replace production's job-local paths.
     inputs = groups['input_file_group']
@@ -132,14 +132,13 @@ def test_get_config(monkeypatch, tmp_path):
     assert groups['processing']['crossmul'] == {'range_looks': 5, 'azimuth_looks': 6}
 
 
-def test_get_multilook_looks(tmp_path):
+def test_get_multilook_looks():
     # Production-like looks: crossmul 6 az x 5 rg, phase_unwrap 16 az x 13 rg.
-    rc = tmp_path / 'rc.yaml'
-    rc.write_text(
-        'runconfig:\n  groups:\n    processing:\n'
-        '      crossmul:\n        range_looks: 5\n        azimuth_looks: 6\n'
-        '      phase_unwrap:\n        range_looks: 13\n        azimuth_looks: 16\n'
-    )
+    looks = {
+        'crossmul': {'range_looks': 5, 'azimuth_looks': 6},
+        'phase_unwrap': {'range_looks': 13, 'azimuth_looks': 16},
+    }
+    rc = {'runconfig': {'groups': {'processing': looks}}}
     # Snap steps are the lcm of both grids (48 az, 65 rg); frequencyB uses the unwrap range looks.
     assert get_multilook_looks(rc) == (48, 65, 13)
 
@@ -147,10 +146,8 @@ def test_get_multilook_looks(tmp_path):
 def test_get_config_without_crid(monkeypatch, tmp_path):
     # A template without a CRID falls back to the reference RSLC's release.
     monkeypatch.chdir(tmp_path)
-    template = _write_template(tmp_path / 'temp.yaml')
-    runconfig = yaml.safe_load(template.read_text())
-    del runconfig['runconfig']['groups']['primary_executable']['composite_release_id']
-    template.write_text(yaml.safe_dump(runconfig))
+    template = _make_template()
+    del template['runconfig']['groups']['primary_executable']['composite_release_id']
     yaml_path = get_config(
         f'{REFERENCE}.h5',
         f'{SECONDARY}.h5',
@@ -168,9 +165,21 @@ def test_get_config_without_crid(monkeypatch, tmp_path):
     assert executable['partial_granule_id'].endswith('_P05023_N_F_A_001')
 
 
+def test_get_config_5mhz_mode(monkeypatch, tmp_path):
+    # isce3 has no mode code for a 5 MHz frequency A and would write 'nan', so the name carries 0500.
+    monkeypatch.chdir(tmp_path)
+    reference, secondary = (name.replace('4005_DHDH', '0505_SVSH') for name in (REFERENCE, SECONDARY))
+    template = _make_template()
+    yaml_path = get_config(
+        f'{reference}.h5', f'{secondary}.h5', 'R.xml', 'S.xml', 'R.nc', 'S.nc', 'DEM.tif', 'TEC.json', 'W.vrt', template
+    )
+    executable = yaml.safe_load(yaml_path.read_text())['runconfig']['groups']['primary_executable']
+    assert '_011_006_0500_{PO}_' in executable['partial_granule_id']
+
+
 def test_get_config_subset(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
-    groups = _get_config(tmp_path, subset_utm=(100.0, 200.0, 300.0, 400.0), output_epsg=32611)
+    groups = _get_config(subset_utm=(100.0, 200.0, 300.0, 400.0), output_epsg=32611)
 
     # output_epsg and corners pinned to the AOI on both geocode and radar_grid_cubes:
     # top_left = (xmin, ymax), bottom_right = (xmax, ymin).
@@ -188,7 +197,7 @@ def test_get_config_subset(monkeypatch, tmp_path):
 def test_get_config_keeps_production_epsg(monkeypatch, tmp_path):
     # A full-frame run on a production template keeps its projection even when a scene EPSG is passed.
     monkeypatch.chdir(tmp_path)
-    groups = _get_config(tmp_path, output_epsg=32611)
+    groups = _get_config(output_epsg=32611)
     assert groups['processing']['geocode']['output_epsg'] == 9999
     assert groups['processing']['radar_grid_cubes']['output_epsg'] == 9999
     assert groups['processing']['geocode']['top_left'] == {'y_abs': 0.0, 'x_abs': 0.0}
@@ -197,11 +206,9 @@ def test_get_config_keeps_production_epsg(monkeypatch, tmp_path):
 def test_get_config_fills_blank_epsg(monkeypatch, tmp_path):
     # A template with a blank geocode output_epsg (the fallback runconfig) gets the scene's UTM zone, not the DEM's.
     monkeypatch.chdir(tmp_path)
-    template = _write_template(tmp_path / 'temp.yaml')
-    runconfig = yaml.safe_load(template.read_text())
+    template = _make_template()
     for block in ('geocode', 'radar_grid_cubes'):
-        runconfig['runconfig']['groups']['processing'][block]['output_epsg'] = None
-    template.write_text(yaml.safe_dump(runconfig))
+        template['runconfig']['groups']['processing'][block]['output_epsg'] = None
     yaml_path = get_config(
         f'{REFERENCE}.h5',
         f'{SECONDARY}.h5',
@@ -223,18 +230,218 @@ def test_get_config_fills_blank_epsg(monkeypatch, tmp_path):
     assert processing['geocode']['top_left'] == {'y_abs': 0.0, 'x_abs': 0.0}
 
 
-def test_download_yaml_fallback(monkeypatch, tmp_path):
-    # With no production GUNW on the frame, the shipped fallback runconfig is copied to temp.yaml.
-    monkeypatch.chdir(tmp_path)
-
+def test_get_gunw_template_fallback(monkeypatch):
+    # With no production GUNW on the frame, the shipped fallback runconfig is used.
     def no_gunw(*args, **kwargs):
         raise ValueError('no granules')
 
-    monkeypatch.setattr(process, 'search_nisar', no_gunw)
-    template = download_yaml('019_A_011')
-    fallback = Path(process.__file__).parent / 'schemas' / 'gunw_fallback.yaml'
-    assert template == Path('temp.yaml')
-    assert template.read_text() == fallback.read_text()
-    groups = yaml.safe_load(template.read_text())['runconfig']['groups']
+    monkeypatch.setattr(runconfig, 'search_nisar', no_gunw)
+    template = get_gunw_template('019_A_011', 40)
+    fallback = Path(runconfig.__file__).parents[1] / 'schemas' / 'gunw_40MHz_solid_earth.yaml'
+    assert template == yaml.safe_load(fallback.read_text())
+    groups = template['runconfig']['groups']
     assert groups['processing']['geocode']['output_epsg'] is None
     assert groups['processing']['crossmul'] == {'range_looks': 5, 'azimuth_looks': 6}
+
+
+def test_check_pair_ignores_polarization_field():
+    # A dual-pol production RSLC and an HH-only refocus of the same track, frame and mode pass the check.
+    process.check_pair(REFERENCE, SECONDARY.replace('DHDH', 'SHSH'))
+
+
+def test_check_pair_allows_mixed_mode():
+    # A 40+5 MHz dual-pol and a 20+5 MHz quad-pol RSLC of the same track and frame pass the check.
+    reference = 'NISAR_L1_PR_RSLC_020_164_A_034_4005_DHDH_A_20260520T134201_20260520T134237_P05036_P_F_J_001'
+    secondary = 'NISAR_L1_PR_RSLC_021_164_A_034_2005_QPDH_A_20260601T134200_20260601T134237_P05036_N_F_J_001'
+    process.check_pair(reference, secondary)
+    # A mixed-mode focused secondary (source M) passes too.
+    process.check_pair(reference, secondary.replace('_QPDH_A_', '_QPDH_M_'))
+
+
+def test_check_pair_allows_adjacent_frame():
+    # Frame 009 on one date and frame 008 on the next overlap along track over Erta Ale.
+    reference = 'NISAR_L1_PR_RSLC_005_172_A_009_2005_DHDH_A_20251122T024651_20251122T024726_P05023_N_F_J_001'
+    secondary = 'NISAR_L1_PR_RSLC_006_172_A_008_2005_DHDH_A_20251204T024618_20251204T024653_P05023_N_F_J_001'
+    process.check_pair(reference, secondary)
+
+
+@pytest.mark.parametrize('crid', ['P05023', 'P05026', 'P05036'])
+def test_check_pair_warns_for_different_crids(caplog, crid):
+    process.check_pair(f'/data/{REFERENCE}.h5', f'/data/{SECONDARY.replace("P05023", crid)}.h5')
+
+    if crid == 'P05023':
+        assert not caplog.records
+    else:
+        assert len(caplog.records) == 1
+        assert caplog.records[0].levelname == 'WARNING'
+        assert 'P05023' in caplog.text and crid in caplog.text
+        assert 'check this GUNW for artifacts' in caplog.text
+
+
+@pytest.mark.parametrize(
+    'replacement', [('_019_A_011_', '_019_A_013_'), ('_019_A_011_', '_020_A_011_'), ('_019_A_011_', '_019_D_011_')]
+)
+def test_check_pair_rejects_other_pass_or_distant_frame(replacement):
+    # A frame two away, another track, or the other direction cannot overlap the reference.
+    with pytest.raises(ValueError, match='incompatible'):
+        process.check_pair(REFERENCE, SECONDARY.replace(*replacement))
+
+
+def test_get_product_id_keeps_reference_fields():
+    # The working-folder name carries the reference's mode, polarization and source fields.
+    secondary = SECONDARY.replace('_4005_DHDH_A_', '_2005_QPDH_M_')
+    assert process.get_product_id(REFERENCE, secondary).startswith('NISAR_L2_OD_GUNW_005_019_A_011_4005_DHDH_A_')
+
+
+def test_stage_pair_template_uses_narrower_bandwidth(tmp_path, monkeypatch):
+    # A 40+5 MHz reference and a 20+5 MHz secondary get the 20 MHz template.
+    reference = 'NISAR_L1_PR_RSLC_020_164_A_034_4005_DHDH_A_20260520T134201_20260520T134237_P05036_P_F_J_001'
+    secondary = 'NISAR_L1_PR_RSLC_021_164_A_034_2005_QPDH_A_20260601T134200_20260601T134237_P05036_N_F_J_001'
+    requested = []
+
+    def stop(scene):
+        raise RuntimeError('stop after the template request')
+
+    # Replace the downloads, record the template request, and stop at the first RSLC download.
+    monkeypatch.setattr(process.earthaccess, 'login', lambda: None)
+    monkeypatch.setattr(process, 'get_tropo', lambda scene, subset: None)
+    monkeypatch.setattr(process, 'get_orbit', lambda scene: None)
+    monkeypatch.setattr(process, 'get_tec', lambda scene: None)
+    monkeypatch.setattr(process, 'get_gunw_template', lambda frame, bandwidth: requested.append((frame, bandwidth)))
+    monkeypatch.setattr(process, 'get_rslc', stop)
+    # Threads, so the replacements above reach the staging jobs.
+    monkeypatch.setattr(process, 'ProcessPoolExecutor', ThreadPoolExecutor)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(RuntimeError, match='stop after'):
+        process.stage_pair(reference, secondary, subset=None)
+    assert requested == [('164_A_034', 20)]
+
+
+def _polarization_template(list_of_frequencies: dict | None, ionosphere: dict | None = None) -> dict:
+    processing = {'input_subset': {'list_of_frequencies': list_of_frequencies}}
+    if ionosphere:
+        processing['ionosphere_phase_correction'] = ionosphere
+    return {'runconfig': {'groups': {'processing': processing}}}
+
+
+def test_get_processed_polarizations_includes_ionosphere():
+    side_band = {'enabled': True, 'list_of_frequencies': {'A': ['HH'], 'B': ['HV']}}
+    # A polarization only the ionosphere step reads is processed too.
+    listed = get_processed_polarizations(_polarization_template({'A': ['HH']}, side_band))[0]
+    assert listed == {'A': ['HH'], 'B': ['HV']}
+    # Not when the ionosphere correction is switched off.
+    listed = get_processed_polarizations(_polarization_template({'A': ['HH']}, dict(side_band, enabled=False)))[0]
+    assert listed == {'A': ['HH']}
+    # A frequency the ionosphere lists without polarizations adds nothing.
+    listed = get_processed_polarizations(
+        _polarization_template({'A': ['HH']}, {'enabled': True, 'list_of_frequencies': {'A': None, 'B': None}})
+    )[0]
+    assert listed == {'A': ['HH']}
+    # A frequency processed whole stays whole.
+    listed = get_processed_polarizations(_polarization_template({'A': None}, side_band))[0]
+    assert listed == {'A': [], 'B': ['HV']}
+
+
+def test_get_processed_polarizations_crop_keep():
+    def keep(list_of_frequencies: dict | None, ionosphere: dict | None = None) -> list[str] | None:
+        return get_processed_polarizations(_polarization_template(list_of_frequencies, ionosphere))[1]
+
+    unlisted = {'enabled': True, 'list_of_frequencies': None}
+    # The crop keeps the processed polarizations, and the ionosphere's own.
+    assert keep({'A': ['HH']}, unlisted) == ['HH']
+    assert keep({'A': ['HH']}, {'enabled': True, 'list_of_frequencies': {'A': ['HH'], 'B': ['HV']}}) == [
+        'HH',
+        'HV',
+    ]
+    # A cross-pol run with no ionosphere polarizations listed: isce3 reads the RSLCs' co-pols for it.
+    assert keep({'A': ['HV']}, unlisted) == ['HH', 'HV', 'VV']
+    assert keep({'A': ['HV']}, {'enabled': False}) == ['HV']
+    listed = {'enabled': True, 'list_of_frequencies': {'A': ['HV'], 'B': ['HV']}}
+    assert keep({'A': ['HV']}, listed) == ['HV']
+    # Everything is kept when a frequency is processed whole, or none is listed.
+    assert keep({'A': None}) is None
+    assert keep(None) is None
+
+    # Both RSLCs must hold the ionosphere's polarization.
+    dual = {'frequencyA': ['HH', 'HV'], 'frequencyB': ['HH', 'HV']}
+    single = {'frequencyA': ['HH'], 'frequencyB': ['HH']}
+    runconfig.check_polarizations(dual, dual, {'A': ['HH'], 'B': ['HV']})
+    with pytest.raises(ValueError, match='frequencyB HV'):
+        runconfig.check_polarizations(dual, single, {'A': ['HH'], 'B': ['HV']})
+
+
+def test_check_polarizations():
+    dual = {'frequencyA': ['HH', 'HV'], 'frequencyB': ['HH', 'HV']}
+    single = {'frequencyA': ['HH'], 'frequencyB': ['HH']}
+    vertical = {'frequencyA': ['VV'], 'frequencyB': ['VV']}
+
+    # HH is listed and both RSLCs hold it, so a dual-pol / single-pol pair is fine.
+    hh_only = get_processed_polarizations(_polarization_template({'A': ['HH']}))[0]
+    runconfig.check_polarizations(dual, single, hh_only)
+    # A listed polarization missing from either RSLC is an error.
+    with pytest.raises(ValueError, match='frequencyA HH'):
+        runconfig.check_polarizations(dual, vertical, hh_only)
+    with pytest.raises(ValueError, match='frequencyA HV'):
+        runconfig.check_polarizations(
+            dual, single, get_processed_polarizations(_polarization_template({'A': ['HH', 'HV']}))[0]
+        )
+
+    # Nothing listed means every polarization is processed, so the RSLCs must match.
+    for listed in (None, {'A': None}):
+        everything = get_processed_polarizations(_polarization_template(listed))[0]
+        runconfig.check_polarizations(dual, dual, everything)
+        with pytest.raises(ValueError, match='every frequencyA polarization'):
+            runconfig.check_polarizations(dual, single, everything)
+
+
+def test_get_config_wraps_single_mask_type(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    template = _make_template()
+    mask = {'mask': {'mask_type': 'subswath_mask'}}
+    template['runconfig']['groups']['processing']['phase_unwrap'] = {'preprocess_wrapped_phase': mask}
+
+    yaml_file = get_config(REFERENCE, SECONDARY, 'a', 'b', 'c', 'd', 'dem', 'tec', 'wm', template)
+
+    written = yaml.safe_load(yaml_file.read_text())['runconfig']['groups']['processing']['phase_unwrap']
+    assert written['preprocess_wrapped_phase']['mask']['mask_type'] == ['subswath_mask']
+
+
+def test_earlier_granule_first():
+    earlier = 'NISAR_L1_PR_RSLC_005_172_A_008_2005_DHDH_A_20251122T024618_20251122T024652_X05007_N_F_J_001'
+    later = 'NISAR_L1_PR_RSLC_006_172_A_008_2005_DHDH_A_20251204T024618_20251204T024653_X05007_N_F_J_001'
+    # The earlier acquisition is the reference whichever order they are given in, as names or as local paths.
+    assert process.earlier_granule_first(later, earlier) == (earlier, later)
+    assert process.earlier_granule_first(earlier, later) == (earlier, later)
+    assert process.earlier_granule_first(f'/data/{later}.h5', earlier) == (earlier, f'/data/{later}.h5')
+
+
+def test_main_makes_local_rslc_paths_absolute(tmp_path, monkeypatch):
+    # The run changes into its own folder, so a relative path to a local RSLC would stop resolving.
+    (tmp_path / 'refocused.h5').touch()
+    monkeypatch.chdir(tmp_path)
+    called: dict = {}
+    monkeypatch.setattr(
+        process, 'process_isce3', lambda g1, g2, subset, runconfig_overrides: called.update(granules=[g1, g2])
+    )
+    monkeypatch.setattr('sys.argv', ['gunw', 'refocused.h5', 'NISAR_L1_PR_RSLC_a_granule_name'])
+    process.main()
+    assert called['granules'] == [str((tmp_path / 'refocused.h5').resolve()), 'NISAR_L1_PR_RSLC_a_granule_name']
+
+
+def test_parse_runconfig_overrides():
+    key = 'processing.rubbersheet.polyfitting.enabled'
+    # HyP3 hands a list over as one space-separated string, and an unset one as None
+    assert runconfig.parse_runconfig_overrides([[f'{key}=false']]) == {key: False}
+    assert runconfig.parse_runconfig_overrides([[]]) == {}
+    assert runconfig.parse_runconfig_overrides(None) == {}
+    with pytest.raises(ValueError, match='cannot be overridden'):
+        runconfig.parse_runconfig_overrides([['processing.geocode.x_posting=1']])
+    with pytest.raises(ValueError, match='cannot be set'):
+        runconfig.parse_runconfig_overrides([[f'{key}=1']])
+
+
+def test_apply_runconfig_overrides():
+    template = _make_template()
+    runconfig.apply_runconfig_overrides(template, {'processing.rubbersheet.polyfitting.enabled': False})
+    processing = template['runconfig']['groups']['processing']
+    assert processing['rubbersheet']['polyfitting']['enabled'] is False
