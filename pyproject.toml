@@ -319,16 +319,6 @@ cmd = [
 ]
 depends-on = ["install-snaphu"]
 
-[tool.pixi.tasks.install-isce3]
-cmd = [
-    "python",
-    "-m",
-    "pip",
-    "install",
-    "git+https://github.com/isce-framework/isce3.git@4d2e5f43e6e873972e59a21123f917d1d5dc794a"
-]
-depends-on = ["install-snaphu"]
-
 [tool.pixi.tasks.install-editable]
 cmd = [
     "python",
@@ -338,7 +328,7 @@ cmd = [
     "-e",
     ".",
 ]
-depends-on = ["install-isce3"]
+depends-on = ["install-snaphu"]
 
 [tool.pixi.tasks.tests]
 cmd = [
