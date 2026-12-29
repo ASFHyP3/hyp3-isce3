@@ -136,9 +136,7 @@ earthaccess = "*"
 ecmwf-api-client="*"
 gdal = ">=3"
 geopandas="*"
-hdf5="*"
 h5netcdf = "*"
-h5py = "*"
 herbie-data="<2025.2.1"
 hyp3lib = ">=4,<5"
 libgdal-netcdf = "*"
@@ -153,6 +151,7 @@ pydap="<3.5.11"
 pygrib="*"
 pyproj = ">=3.3"
 python-dateutil = "*"
+pytest = "*"
 rasterio="*"
 requests = ">=2.0"
 scipy = ">=1.0"
@@ -166,8 +165,7 @@ ruamel = "*"
 yamale = "*"
 backoff = "*"
 pysolid = "*"
-# ecCodes 2.50 links against libjasper 7. JasPer 4.3 ships libjasper 8.
-jasper = "<4.3"
+
 
 # conda-forge has snaphu for every platform but linux-aarch64.
 [tool.pixi.target.linux-64.dependencies]
@@ -204,59 +202,15 @@ platforms = ["linux-64-cuda-12"]
 [tool.pixi.feature.gpu.dependencies]
 isce3 = { version = "0.25.23.*", build = "*cuda*" }
 python = "3.12.*"
+pytest = "*"
 asf_search = "*"
-boto3 = "*"
-botocore = "*"
-burst2safe = ">=1.4.4"
 earthaccess = "*"
-ecmwf-api-client="*"
 gdal = ">=3"
-geopandas="*"
-hdf5 = "*"
-h5netcdf = "*"
+geopandas = "*"
 h5py = "*"
-herbie-data="<2025.2.1"
 hyp3lib = ">=4,<5"
-libgdal-netcdf = "*"
-libgdal-jp2openjpeg = "*"
-matplotlib-base = "*"
-netcdf4 = "*"
-numpy = "<2.4"
-opencv = "*"
-pandas = ">=1.4,<3.0"
-pyaps3="*"
-pydap="<3.5.11"
-pygrib="*"
-pyproj = ">=3.3"
-python-dateutil = "*"
 pyyaml = "*"
-rasterio="*"
-requests = ">=2.0"
 shapely = "*"
-scipy = ">=1.0"
-utm = "*"
-xarray = "*"
-whirlwind-insar = "*"
-# For building radar deps
-cxx-compiler = "*"
-gfortran = "*"
-eigen = ">=3.3.7,<4"
-numba = "*"
-scikit-image = "*"
-pkgconfig = "*"
-gtest = "*"
-fftw = "*"
-pybind11 = "*"
-rioxarray="*"
-ruamel = "*"
-"ruamel.yaml" = "*"
-yamale = "*"
-backoff = "*"
-pysolid = "*"
-# ecCodes 2.50 links against libjasper 7. JasPer 4.3 ships libjasper 8.
-jasper = "<4.3"
-# For PyCharm IDE integration
-pixi-pycharm = ">=0.0.8,<0.0.9"
 
 [tool.pixi.feature.gpu.pypi-dependencies]
 hyp3_isce3 = { path = ".", editable = true }
@@ -301,36 +255,6 @@ gpu = { features = ["gpu"], no-default-feature = true }
 production = { features = ["py312"], solve-group = "default" }
 version = { features = ["version"], no-default-feature = true }
 
-[tool.pixi.tasks.install-snaphu]
-cmd = "pip install snaphu --no-cache-dir"
-env = { SKBUILD_STRICT_CONFIG = "0", CMAKE_ARGS = "-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types" }
-
-[tool.pixi.feature.gpu.tasks.install-snaphu]
-cmd = "pip install snaphu --no-cache-dir"
-env = { SKBUILD_STRICT_CONFIG = "0", CMAKE_ARGS = "-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types" }
-
-[tool.pixi.feature.gpu.tasks.install-editable-gpu]
-cmd = [
-    "python",
-    "-m",
-    "pip",
-    "install",
-    "--no-deps",
-    "-e",
-    ".",
-]
-depends-on = ["install-snaphu"]
-
-[tool.pixi.tasks.install-editable]
-cmd = [
-    "python",
-    "-m",
-    "pip",
-    "install",
-    "-e",
-    ".",
-]
-depends-on = ["install-snaphu"]
 
 [tool.pixi.tasks.tests]
 cmd = [
