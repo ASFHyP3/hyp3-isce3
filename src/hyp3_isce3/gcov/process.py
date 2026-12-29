@@ -221,7 +221,7 @@ def process_gcov(
     # small patch; the crop floors its origin to the multilook looks (see crop_rslc).
     subset_utm = None
     if subset:
-        subset_utm = geocode_subset_box(subset, epsg_code, template_yaml)
+        subset_utm = geocode_subset_box(subset, epsg_code, yaml.safe_load(Path(template_yaml).read_text()))
         # Stream each RSLC's AOI window into a cropped <scene>.h5, windowed
         # independently from its own orbit; only overlapping image chunks are pulled.
         rslc_path = crop_streamed(scene, rslc_path, subset, dem_path, az_looks=1, rg_looks=1, rg_looks_b=1)
