@@ -136,6 +136,7 @@ earthaccess = "*"
 ecmwf-api-client="*"
 gdal = ">=3"
 geopandas="*"
+hdf5="*"
 h5netcdf = "*"
 h5py = "*"
 herbie-data="<2025.2.1"
@@ -210,6 +211,7 @@ earthaccess = "*"
 ecmwf-api-client="*"
 gdal = ">=3"
 geopandas="*"
+hdf5 = "*"
 h5netcdf = "*"
 h5py = "*"
 herbie-data="<2025.2.1"
@@ -295,7 +297,6 @@ gpu = { features = ["gpu"], no-default-feature = true }
 # The Docker image: no test, lint or IDE packages. Solved with py312, so it is what those tests ran on.
 production = { features = ["py312"], solve-group = "default" }
 version = { features = ["version"], no-default-feature = true }
-
 
 [tool.pixi.tasks.install-snaphu]
 cmd = "pip install snaphu --no-cache-dir"
