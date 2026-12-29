@@ -84,7 +84,12 @@ def write_runconfig(runconfig: dict, l0b_paths: list[str], ancillaries: dict, de
     return yaml_file
 
 
-def stage_inputs(l0b_name: str, frame: int, gpu: bool = True, output_type: str | None = None,) -> tuple[Path, dict, list[earthaccess.DataGranule]]:
+def stage_inputs(
+    l0b_name: str,
+    frame: int,
+    gpu: bool = True,
+    output_type: str | None = None,
+) -> tuple[Path, dict, list[earthaccess.DataGranule]]:
     """Download the inputs of a focus and write its runconfig, all in the current directory.
 
     The L0Bs are not downloaded whole: a skeleton of each (everything but the signal arrays) is streamed,
