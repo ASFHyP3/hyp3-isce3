@@ -7,6 +7,11 @@ and this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/)
 and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [1.1.0]
+
+### Added
+- A GUNW pair whose RSLCs have different CRIDs (e.g. `P05023` and `P05036`) now logs a warning to check the GUNW for artifacts, such as range ramps in the ionospheric correction. The run still proceeds.
+
 ## [1.0.0]
 
 ### Added
