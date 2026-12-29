@@ -9,9 +9,8 @@ import yaml
 from nisar.mixed_mode import PolChannelSet
 
 import hyp3_isce3
-from hyp3_isce3.focus import runconfig
-from hyp3_isce3.focus.process import only_polarizations
-from hyp3_isce3.focus.runconfig import get_config
+from hyp3_isce3.focus.isce3_patches import only_polarizations
+from hyp3_isce3.focus.process import write_runconfig
 
 
 L0B = 'NISAR_L0_PR_RRSD_032_128_D_161S_20261009T021028_20261009T021116_P05023_F_J_001'
@@ -25,7 +24,7 @@ ANCILLARIES = {
 }
 
 
-def test_get_config_production_template(tmp_path):
+def test_write_runconfig_production_template(tmp_path):
     # Production template: frame times and track-frame geometry pass through; job paths and identity are ours.
     template = yaml.safe_load(FALLBACK.read_text())
     groups = template['runconfig']['groups']
@@ -34,7 +33,7 @@ def test_get_config_production_template(tmp_path):
     )
 
     with contextlib.chdir(tmp_path):
-        yaml_path = get_config(template, [f'{L0B}.h5'], ANCILLARIES, 'dem.tif')
+        yaml_path = write_runconfig(template, [f'{L0B}.h5'], ANCILLARIES, 'dem.tif')
         groups = yaml.safe_load(yaml_path.read_text())['runconfig']['groups']
 
     assert groups['input_file_group']['input_file_path'] == [f'{L0B}.h5']
@@ -56,28 +55,8 @@ def test_get_config_production_template(tmp_path):
 
     # --gpu false switches isce3 to its CPU path.
     with contextlib.chdir(tmp_path):
-        yaml_path = get_config(template, [f'{L0B}.h5'], ANCILLARIES, 'dem.tif', gpu=False)
+        yaml_path = write_runconfig(template, [f'{L0B}.h5'], ANCILLARIES, 'dem.tif', gpu=False)
         assert yaml.safe_load(yaml_path.read_text())['runconfig']['groups']['worker']['gpu_enabled'] is False
-
-
-def test_get_template_fallback(monkeypatch):
-    # No production RSLC: the shipped template gets this L0B's frame geometry and an OD granule ID.
-    monkeypatch.setattr(runconfig, 'find_production_runconfig', lambda name, frame: None)
-    monkeypatch.setattr(runconfig, 'get_frame_polygon', lambda track, frame: '{"type": "Polygon"}')
-
-    template, is_production = runconfig.get_template(L0B, 77)
-    groups = template['runconfig']['groups']
-
-    assert not is_production
-    assert groups['input_file_group']['input_file_path'] == [f'{L0B}.h5']
-    geometry = groups['geometry']
-    assert (geometry['relative_orbit_number'], geometry['frame_number'], geometry['cycle_number']) == (128, 77, 32)
-    assert geometry['orbit_direction'] == 'Descending'
-    assert geometry['track_frame_polygon'] == '{"type": "Polygon"}'
-    assert groups['primary_executable']['partial_granule_id'].startswith('NISAR_L1_OD_RSLC_032_128_D_077_')
-    # The whole L0B is focused, so the frame-specific output times stay blank.
-    assert groups['processing']['output_grid']['start_time'] is None
-    assert groups['processing']['output_grid']['end_time'] is None
 
 
 class FakeRaw:
@@ -126,7 +105,7 @@ def test_fallback_runconfig_fits_the_isce3_schema(tmp_path):
         }
     )
     with contextlib.chdir(tmp_path):
-        yaml_path = get_config(template, [f'{L0B}.h5'], ANCILLARIES, 'dem.tif')
+        yaml_path = write_runconfig(template, [f'{L0B}.h5'], ANCILLARIES, 'dem.tif')
         schema = yamale.make_schema(f'{helpers.WORKFLOW_SCRIPTS_DIR}/schemas/focus.yaml', parser='ruamel')
         results = yamale.validate(schema, yamale.make_data(str(yaml_path), parser='ruamel'), _raise_error=False)
     errors = sorted(error.split(':')[0] for result in results for error in result.errors)

@@ -106,3 +106,11 @@ def granule_priority(name: str, product: str) -> str:
     weights = {'PR': 3, 'UR': 2, 'OD': 1}
     # The CRID is compared without its leading letter and zero, e.g. P05036 -> 5036.
     return f'{weights[fields["pipeline"]]}_{fields["crid"][2:]}_{fields["counter"]}'
+
+
+def without_counter(name: str) -> str:
+    """A NISAR granule name without its trailing version counter, e.g. ..._P05023_F_J_001 -> ..._P05023_F_J.
+
+    Two names that match without the counter are reissues of one product: same pipeline, CRID and times.
+    """
+    return name.rsplit('_', 1)[0]
