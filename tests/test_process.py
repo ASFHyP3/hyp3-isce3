@@ -275,7 +275,7 @@ def test_check_pair_warns_for_different_crids(caplog, crid):
         assert len(caplog.records) == 1
         assert caplog.records[0].levelname == 'WARNING'
         assert 'P05023' in caplog.text and crid in caplog.text
-        assert 'ionospheric correction may contain large along-range ramps' in caplog.text
+        assert 'check this GUNW for artifacts' in caplog.text
 
 
 @pytest.mark.parametrize(
