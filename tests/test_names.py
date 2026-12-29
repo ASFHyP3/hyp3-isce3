@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from hyp3_isce3.names import decode_name, granule_priority
+from hyp3_isce3.names import decode_name, granule_priority, without_counter
 
 
 L0B = 'NISAR_L0_PR_RRSD_032_128_D_161S_20261009T021028_20261009T021116_P05023_F_J_001'
@@ -58,3 +58,9 @@ def test_granule_priority():
     keys = [granule_priority(gcov.format(*version), 'GCOV') for version in versions]
     assert keys == sorted(keys)
     assert granule_priority(GUNW, 'GUNW') == '3_5023_001'
+
+
+def test_without_counter():
+    name = 'NISAR_L0_PR_RRSD_030_019_A_156S_20260907T120456_20260907T121141_P05023_F_J_001'
+    assert without_counter(name) == name[:-4]
+    assert without_counter(name[:-3] + '002') == without_counter(name)
