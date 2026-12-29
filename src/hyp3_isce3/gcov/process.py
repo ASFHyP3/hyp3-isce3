@@ -17,17 +17,9 @@ from nisar.workflows.gcov_runconfig import GCOVRunConfig
 
 import hyp3_isce3
 from hyp3_isce3.cli import nullable_subset_list, parse_subset
-from hyp3_isce3.dem import mosaic_tiles
-from hyp3_isce3.process import (
-    crop_streamed,
-    decode_rslc_name,
-    download_rslc,
-    geocode_subset_box,
-    get_epsg_code,
-    get_orbit,
-    get_tec,
-    stream_skeleton,
-)
+from hyp3_isce3.crop_rslc import crop_streamed, geocode_subset_box, get_epsg_code, stream_skeleton
+from hyp3_isce3.inputs import get_orbit, get_rslc, get_tec, mosaic_tiles
+from hyp3_isce3.names import decode_name
 from hyp3_isce3.search import search_nisar
 
 
@@ -107,7 +99,7 @@ def get_config(
     executable['processing_center'] = 'A'
     # isce3 fills the {...} tokens; the rest identifies this pair (reference cycle, track,
     # direction, frame, secondary cycle) and the release, as in a production GCOV name.
-    rslc = decode_rslc_name(rslc_path)
+    rslc = decode_name(rslc_path, 'RSLC')
     crid, accuracy, coverage = rslc['center'].split('_')[:3]
     # A subset covers only part of the frame, so mark it partial ('P') per the NISAR naming convention.
     if subset_utm:
@@ -201,7 +193,7 @@ def process_gcov(
         # product in every pre-crop step, and the image window is streamed by crop_streamed.
         rslc_path = str(stream_skeleton(download_path))
     else:
-        rslc_path = download_rslc(download_path)
+        rslc_path = get_rslc(download_path)
 
     granule_name = Path(rslc_path).stem
 
@@ -223,7 +215,7 @@ def process_gcov(
     epsg_code = get_epsg_code(rslc_path)
     dem_path = mosaic_tiles('NISAR_DEM', rslc_path, subset, 'dem.tif')
 
-    template_yaml = download_yaml(decode_rslc_name(rslc_path)['search_keyword'])
+    template_yaml = download_yaml(decode_name(rslc_path, 'RSLC')['search_keyword'])
 
     # Crop the RSLCs to the AOI before processing so the radar-domain steps run on a
     # small patch; the crop floors its origin to the multilook looks (see crop_rslc).
