@@ -7,6 +7,12 @@ and this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/)
 and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [1.1.0]
+
+### Added
+- `--fast true` runs the isce3 InSAR workflow through the new `hyp3_isce3.gunw.isce3_fast` module: the same steps and runconfig, with CPU dense offsets split into parallel azimuth strips, the unwrap-looks crossmul run next to the first crossmul, the rubbersheet azimuth and range offsets for fine resample made side by side in one pass each, the product writers run next to coarse resample and dense offsets, the wrapped-interferogram geocoding, troposphere and solid earth tides run during unwrap, and three slow numpy routines (the rubbersheet polynomial fit and two ionosphere filters) replaced with equivalents, and the reference SLC copied out of its HDF5 once instead of once per step. The GUNW is not bit-identical to a standard run (on a full frame, a smooth surface of about 2 mm in the pixel offsets and 1.5 mrad of phase), so the SDS workflow stays the default.
+- `--fast` unwraps with whirlwind instead of the runconfig's snaphu, for the main unwrap and the ionosphere's own. The unwrapped phase can sit a whole number of cycles from a snaphu run's, connected components differ in low-coherence areas, and the ionosphere phase screen can differ by a constant (64.6 rad on the README subset pair).
+
 ## [1.0.0]
 
 ### Added
