@@ -166,7 +166,8 @@ ruamel = "*"
 yamale = "*"
 backoff = "*"
 pysolid = "*"
-jasper = "*"
+# ecCodes 2.50 links against libjasper 7. JasPer 4.3 ships libjasper 8.
+jasper = "<4.3"
 
 # conda-forge has snaphu for every platform but linux-aarch64.
 [tool.pixi.target.linux-64.dependencies]
@@ -252,7 +253,8 @@ ruamel = "*"
 yamale = "*"
 backoff = "*"
 pysolid = "*"
-jasper = "*"
+# ecCodes 2.50 links against libjasper 7. JasPer 4.3 ships libjasper 8.
+jasper = "<4.3"
 # For PyCharm IDE integration
 pixi-pycharm = ">=0.0.8,<0.0.9"
 
