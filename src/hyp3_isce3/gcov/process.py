@@ -16,7 +16,7 @@ from nisar.workflows import gcov as gcov_workflow
 from nisar.workflows.gcov_runconfig import GCOVRunConfig
 
 import hyp3_isce3
-from hyp3_isce3.cli import nullable_subset_list, parse_subset
+from hyp3_isce3.cli import nullable_list, parse_subset
 from hyp3_isce3.crop_rslc import crop_streamed, geocode_subset_box, get_epsg_code, stream_skeleton
 from hyp3_isce3.inputs import get_orbit, get_rslc, get_tec, mosaic_tiles
 from hyp3_isce3.names import decode_name
@@ -222,10 +222,9 @@ def process_gcov(
     subset_utm = None
     if subset:
         subset_utm = geocode_subset_box(subset, epsg_code, template_yaml)
-        looks = {'az_looks': 1, 'rg_looks': 1, 'rg_looks_b': 1}
         # Stream each RSLC's AOI window into a cropped <scene>.h5, windowed
         # independently from its own orbit; only overlapping image chunks are pulled.
-        rslc_path = crop_streamed(scene, rslc_path, subset, dem_path, **looks)
+        rslc_path = crop_streamed(scene, rslc_path, subset, dem_path, az_looks=1, rg_looks=1, rg_looks_b=1)
 
     yaml_path = get_config(
         rslc_path,
@@ -309,7 +308,7 @@ def main() -> None:
     )
     parser.add_argument(
         '--subset',
-        type=nullable_subset_list,
+        type=nullable_list,
         nargs='*',
         help='Optional WGS84 bounding box to focus only (LON_MIN LAT_MIN LON_MAX LAT_MAX); streams just its pulses. '
         'On quad-pol L0Bs, also pass --polarizations with a single transmit (e.g. HH HV)',

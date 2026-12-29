@@ -232,8 +232,8 @@ def process_focus(
     frame: int,
     polarizations: list[str] | None = None,
     subset: list[float] | None = None,
-    output_type: str | None = None,
     gpu: bool = True,
+    output_type: str | None = None,
 ) -> Path:
     """Focus one frame of an L0B into an RSLC.
 
@@ -246,8 +246,8 @@ def process_focus(
         polarizations: Only focus these polarizations (e.g. ['HH']); None focuses every channel.
         subset: Only focus this WGS84 bounding box [LON_MIN, LAT_MIN, LON_MAX, LAT_MAX]; None focuses the
             whole frame. Either way only the pulses the output needs are streamed.
-        output_type: Data type of the focused image.
         gpu: Focus on the GPU; False uses isce3's much slower CPU path.
+        output_type: Data type of the focused image.
 
     Returns:
         zip_path: Absolute path of the zip holding the RSLC h5 file and its runconfig.
@@ -255,7 +255,7 @@ def process_focus(
     run_dir = Path(f'{l0b_name}_F{frame:03d}').resolve()
     run_dir.mkdir(exist_ok=True)
     with contextlib.chdir(run_dir):
-        yaml_path, runconfig, l0b_granules = stage_inputs(l0b_name, frame, gpu)
+        yaml_path, runconfig, l0b_granules = stage_inputs(l0b_name, frame, gpu, output_type)
         reads = stream_pulses(yaml_path, runconfig, l0b_granules, l0b_name, frame, polarizations, subset)
         output = run_focus(yaml_path, polarizations, reads)
 
@@ -308,7 +308,7 @@ def main() -> None:
     except ValueError as error:
         parser.error(str(error))
 
-    product_file = process_focus(args.granule, args.frame, args.polarizations, args.subset, args.output_type, args.gpu)
+    product_file = process_focus(args.granule, args.frame, args.polarizations, args.subset, args.gpu, args.output_type)
 
     if args.bucket:
         upload_file_to_s3(product_file, args.bucket, args.bucket_prefix)
