@@ -166,6 +166,7 @@ ruamel = "*"
 yamale = "*"
 backoff = "*"
 pysolid = "*"
+jasper = "*"
 
 # conda-forge has snaphu for every platform but linux-aarch64.
 [tool.pixi.target.linux-64.dependencies]
