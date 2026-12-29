@@ -3,11 +3,10 @@
 The focus workflow imports this module, so it can only use packages in the gpu environment (no xarray or utm).
 """
 
+from urllib.parse import urlparse
 from pathlib import Path
 
-import boto3
 import earthaccess
-import urlparse
 from nisar.workflows import stage_dem
 from osgeo import gdal
 
