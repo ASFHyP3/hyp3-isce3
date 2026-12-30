@@ -4,6 +4,7 @@ import fnmatch
 import shutil
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import h5py
 import numpy as np
@@ -11,7 +12,7 @@ import pytest
 import yaml
 
 from hyp3_isce3.gcov import inputs as gcov_inputs
-from hyp3_isce3.gcov import runconfig
+from hyp3_isce3.gcov import process, runconfig
 from hyp3_isce3.gcov.inputs import widen_exception_masks
 
 
@@ -99,11 +100,8 @@ def test_get_gcov_template_matches_bandwidth(monkeypatch, tmp_path):
     assert searched == [older_40, newest_20]
 
 
-@pytest.mark.parametrize(
-    ('frequencies', 'polarizations', 'expected'),
-    [(None, None, None), (['A'], None, {'A': None}), (['A', 'B'], ['HH'], {'A': ['HH'], 'B': ['HH']})],
-)
-def test_get_config_list_of_frequencies(monkeypatch, tmp_path, frequencies, polarizations, expected):
+@pytest.mark.parametrize('list_of_frequencies', [None, {'A': ['HH', 'HV']}])
+def test_get_config_list_of_frequencies(monkeypatch, tmp_path, list_of_frequencies):
     # Blank unless the run is limited to a frequency or to some polarizations, as in a production runconfig.
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(runconfig, 'search_nisar', lambda level, product, **query: [])
@@ -114,12 +112,11 @@ def test_get_config_list_of_frequencies(monkeypatch, tmp_path, frequencies, pola
         'DEM.tif',
         'TEC.json',
         runconfig.get_gcov_template('004_A_023', 40),
-        frequencies,
+        list_of_frequencies,
         output_epsg=32615,
-        polarizations=polarizations,
     )
     groups = yaml.safe_load(yaml_path.read_text())['runconfig']['groups']
-    assert groups['processing']['input_subset']['list_of_frequencies'] == expected
+    assert groups['processing']['input_subset']['list_of_frequencies'] == list_of_frequencies
     # The name carries the template's release (P05036), not the RSLC's (P05023).
     assert groups['primary_executable']['partial_granule_id'].endswith('_P05036_N_F_A_001')
 
@@ -176,3 +173,93 @@ def test_get_zipped_rslc(monkeypatch, tmp_path):
     assert rslc_path == str(tmp_path / 'rslc' / 'NISAR_L1_OD_RSLC_x.h5')
     assert Path(rslc_path).read_text() == 'rslc'
     assert not (tmp_path / 'NISAR_L1_OD_RSLC_x.zip').exists()
+
+
+@pytest.fixture
+def staged(monkeypatch):
+    """Replace the RSLC, DEM and template steps of stage_inputs, and return the runconfig's orbit, TEC and frequencies."""
+    scene = 'NISAR_L1_PR_RSLC_028_004_A_023_4005_DHDH_A_20260813T111408_20260813T111441_P05023_N_F_J_001'
+    monkeypatch.setattr(process, 'get_rslc', lambda scene: f'{scene}.h5')
+    monkeypatch.setattr(
+        process,
+        'SLC',
+        lambda hdf5file: SimpleNamespace(polarizations={'A': ['HH', 'HV', 'VH', 'VV'], 'B': ['HH', 'HV']}),
+    )
+    monkeypatch.setattr(process, 'get_epsg_code', lambda path: 32615)
+    monkeypatch.setattr(process, 'mosaic_tiles', lambda *args: 'dem.tif')
+    monkeypatch.setattr(process, 'get_gcov_template', lambda frame, bandwidth_mhz: {})
+    monkeypatch.setattr(process, 'widen_exception_masks', lambda path: None)
+    monkeypatch.setattr(
+        process, 'get_config', lambda rslc, orbit, dem, tec, template, frequencies, *args: (orbit, tec, frequencies)
+    )
+    monkeypatch.setattr('earthaccess.search_data', lambda **query: [])
+    return lambda **limits: process.stage_inputs(scene, **limits)
+
+
+def test_stage_inputs_runs_without_an_orbit_or_tec_file(staged):
+    # The searches of the fixture work but find no file.
+    assert staged() == (None, None, None)
+
+
+@pytest.mark.parametrize(
+    ('limits', 'expected'),
+    [
+        ({'frequency': 'B'}, {'B': ['HH', 'HV']}),
+        ({'polarizations': ['HH']}, {'A': ['HH'], 'B': ['HH']}),
+        # Only frequency A holds VV, so frequency B is left out.
+        ({'polarizations': ['VV']}, {'A': ['VV']}),
+        ({'polarizations': ['HH', 'VV']}, {'A': ['HH', 'VV'], 'B': ['HH']}),
+        ({'frequency': 'A', 'polarizations': ['HH']}, {'A': ['HH']}),
+    ],
+)
+def test_stage_inputs_takes_the_polarizations_each_frequency_holds(staged, limits, expected):
+    assert staged(**limits)[2] == expected
+
+
+@pytest.mark.parametrize('limits', [{'polarizations': ['HH', 'RH']}, {'frequency': 'B', 'polarizations': ['VV']}])
+def test_stage_inputs_stops_when_no_frequency_holds_a_polarization(staged, limits):
+    with pytest.raises(ValueError, match='has no'):
+        staged(**limits)
+
+
+@pytest.mark.parametrize('busy', ['NISAR_OE', 'NISAR_TEC'])
+def test_stage_inputs_stops_when_a_search_fails(monkeypatch, staged, busy):
+    # A failed search must not pass for a missing file, which would silently leave out the orbit or TEC correction.
+    def search_data(short_name, **query):
+        if short_name == busy:
+            raise RuntimeError('high request volume')
+        return []
+
+    monkeypatch.setattr('earthaccess.search_data', search_data)
+    with pytest.raises(RuntimeError, match='high request volume'):
+        staged()
+
+
+@pytest.mark.parametrize(
+    ('arguments', 'expected'),
+    [([], False), (['--output-h5-only', 'False'], False), (['--output-h5-only', 'true'], True)],
+)
+def test_output_h5_only(monkeypatch, arguments, expected):
+    passed = []
+    monkeypatch.setattr(process, 'process_gcov', lambda *args: passed.append(args[-1]))
+    monkeypatch.setattr('sys.argv', ['gcov', '--granule', 'granule', *arguments])
+    process.main()
+    assert passed == [expected]
+
+
+@pytest.mark.parametrize(
+    ('arguments', 'expected'), [([], None), (['--frequency', 'None'], None), (['--frequency', 'B'], 'B')]
+)
+def test_frequency(monkeypatch, arguments, expected):
+    # HyP3 passes an unset option as the text None.
+    passed = []
+    monkeypatch.setattr(process, 'process_gcov', lambda *args: passed.append(args[1]))
+    monkeypatch.setattr('sys.argv', ['gcov', '--granule', 'granule', *arguments])
+    process.main()
+    assert passed == [expected]
+
+
+def test_frequency_rejects_an_unknown_band(monkeypatch):
+    monkeypatch.setattr('sys.argv', ['gcov', '--granule', 'granule', '--frequency', 'C'])
+    with pytest.raises(SystemExit):
+        process.main()

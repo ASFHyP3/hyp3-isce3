@@ -55,26 +55,34 @@ def stage_inputs(
 
     granule_name = Path(rslc_path).stem
 
+    # Only a missing file is passed over here; a failed search (RuntimeError) stops the run.
     try:
         orbit_path = get_orbit(granule_name)
-    except RuntimeError:
+    except FileNotFoundError:
+        log.warning(f'No orbit file found for {granule_name}; using the orbit in the RSLC.')
         orbit_path = None
 
     rslc = decode_name(rslc_path, 'RSLC')
     # Production leaves the frequency list blank, so isce3 processes every frequency and polarization the RSLC
     # holds (modes differ: 0005 has no frequency A, 0500 no frequency B). Fill it only to limit the run.
-    rslc_frequencies = list(SLC(hdf5file=rslc_path).frequencies)
-    frequencies = None
-    if frequency:
-        if frequency not in rslc_frequencies:
-            raise ValueError(f'{granule_name} has no frequency {frequency}; it holds {rslc_frequencies}')
-        frequencies = [frequency]
-    elif polarizations:
-        frequencies = rslc_frequencies
+    list_of_frequencies = None
+    if frequency or polarizations:
+        held = SLC(hdf5file=rslc_path).polarizations
+        if frequency:
+            if frequency not in held:
+                raise ValueError(f'{granule_name} has no frequency {frequency}; it holds {list(held)}')
+            held = {frequency: held[frequency]}
+        if polarizations:
+            missing = set(polarizations).difference(*held.values())
+            if missing:
+                raise ValueError(f'{granule_name} has no {sorted(missing)}; it holds {held}')
+            # The frequencies can hold different polarizations (e.g. QPDH), so take from each only what it holds.
+            held = {freq: [pol for pol in pols if pol in polarizations] for freq, pols in held.items()}
+        list_of_frequencies = {freq: pols for freq, pols in held.items() if pols}
 
     try:
         tec_path = get_tec(granule_name)
-    except RuntimeError:
+    except FileNotFoundError:
         # isce3 runs a GCOV without a TEC file; the TEC is only used to correct the geolocation.
         log.warning(f'No TEC file found for {granule_name}; the GCOV gets no ionospheric geolocation correction.')
         tec_path = None
@@ -109,10 +117,9 @@ def stage_inputs(
         dem_path,
         tec_path,
         runconfig,
-        frequencies,
+        list_of_frequencies,
         subset_utm,
         epsg_code,
-        polarizations,
     )
 
 
@@ -199,7 +206,10 @@ def main() -> None:
     )
     parser.add_argument(
         '--frequency',
-        choices=['A', 'B'],
+        # HyP3 passes an unset option as the text None.
+        type=lambda text: None if text == 'None' else text,
+        choices=['A', 'B', None],
+        metavar='{A,B}',
         help='Only process this frequency, "A" for the main band and "B" for the 5 MHz side band; '
         'default every frequency the RSLC holds. With --subset only that frequency is streamed',
     )

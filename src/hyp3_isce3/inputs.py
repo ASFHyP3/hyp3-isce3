@@ -60,7 +60,7 @@ def get_orbit(scene_name: str) -> str:
         if results:
             break
     else:
-        raise RuntimeError(f'Orbit for scene {scene_name} not found')
+        raise FileNotFoundError(f'Orbit for scene {scene_name} not found')
 
     files = sorted(earthaccess.download(results))
     return str(files[-1])
@@ -81,7 +81,7 @@ def get_tec(scene_name: str) -> str:
     temporal = (start_date.strftime('%Y-%m-%d %H:%M:%S'), end_date.strftime('%Y-%m-%d %H:%M:%S'))
     results = earthaccess.search_data(short_name=short_name, temporal=temporal)
     if not results:
-        raise RuntimeError(f'TEC file for scene {scene_name} not found')
+        raise FileNotFoundError(f'TEC file for scene {scene_name} not found')
     files = sorted(earthaccess.download(results))
 
     return str(files[-1])

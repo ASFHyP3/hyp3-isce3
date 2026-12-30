@@ -20,10 +20,9 @@ def get_config(
     dem_path: str,
     tec_path: str | None,
     runconfig: dict,
-    frequencies: list[str] | None,
+    list_of_frequencies: dict[str, list[str]] | None,
     subset_utm: tuple[float, float, float, float] | None = None,
     output_epsg: int | None = None,
-    polarizations: list[str] | None = None,
 ) -> Path:
     """Create a configuration file for isce3 from a production GCOV runconfig.
 
@@ -38,11 +37,11 @@ def get_config(
         dem_path: Path of the DEM file.
         tec_path: Path of the TEC file for the scene, or None to run without the TEC correction.
         runconfig: The template runconfig (from :func:`get_gcov_template`); changed in place.
-        frequencies: Frequencies to process ('A' and/or 'B'), or None for every frequency the RSLC holds.
+        list_of_frequencies: Polarizations to process of each frequency, e.g. {'A': ['HH', 'HV'], 'B': ['HH']}, or None
+            for every frequency and polarization the RSLC holds.
         subset_utm: Optional (xmin, ymin, xmax, ymax) output box in UTM meters.
         output_epsg: EPSG code of ``subset_utm``; written into the geocode blocks so the corners and projection stay consistent.
             Without a subset it fills only a blank output_epsg (as in the fallback runconfig).
-        polarizations: The desired polarizations to process.
 
     Returns:
         yaml_file: Path of the configuration file.
@@ -75,7 +74,6 @@ def get_config(
     }
 
     # A blank list has isce3 process every frequency and polarization of the RSLC, as production does.
-    list_of_frequencies = {freq: polarizations or None for freq in frequencies} if frequencies else None
     groups['processing']['input_subset']['list_of_frequencies'] = list_of_frequencies
 
     # Keep production's CRID, product versions, and DOIs; label the product as ASF on-demand.
