@@ -8,6 +8,7 @@ from pathlib import Path
 import asf_search as asf
 import earthaccess
 import h5py
+import numpy as np
 import s3fs
 import yaml
 from hyp3lib.aws import upload_file_to_s3
@@ -100,7 +101,7 @@ def get_config(
     # isce3 fills the {...} tokens; the rest identifies this pair (reference cycle, track,
     # direction, frame, secondary cycle) and the release, as in a production GCOV name.
     rslc = decode_name(rslc_path, 'RSLC')
-    crid, accuracy, coverage = rslc['center'].split('_')[:3]
+    crid, accuracy, coverage = rslc['crid'], rslc['accuracy'], rslc['coverage']
     # A subset covers only part of the frame, so mark it partial ('P') per the NISAR naming convention.
     if subset_utm:
         coverage = 'P'
@@ -108,7 +109,7 @@ def get_config(
     executable['composite_release_id'] = executable.get('composite_release_id') or crid
     executable['partial_granule_id'] = (
         f'NISAR_L2_OD_GCOV_{rslc["cycle"]}_{rslc["track"]}_'
-        f'{rslc["direction"]}_{rslc["frame"]}_{{MODE}}_{{PO}}_'
+        f'{rslc["direction"]}_{rslc["frame"]}_{{MODE}}_{{POLE}}_{rslc["source"]}_'
         '{StartDateTime}_{EndDateTime}_'
         f'{executable["composite_release_id"]}_{accuracy}_{coverage}_A_001'
     )
@@ -165,6 +166,32 @@ def download_yaml(keyword: str) -> Path:
     return tmp_yaml
 
 
+def widen_exception_masks(rslc_path: str) -> None:
+    """Rewrite the uint8 inputDataExceptionMask layers of an RSLC as uint16, in place.
+
+    RSLCs from older releases (isce3 0.25.16, e.g. CRID P05023) store the mask as uint8. The pinned isce3's
+    GCOV writer geocodes it with a uint16 fill value and fails on uint8. The old values become the low byte and
+    the high byte (validity of each polarization) is set to 0xFF, as isce3's InSAR mask code reads a uint8 mask.
+
+    Args:
+        rslc_path: Path of the RSLC to change.
+    """
+    with h5py.File(rslc_path, 'r+') as rslc:
+        swaths = rslc['science/LSAR/RSLC/swaths']
+        for frequency in [name for name in swaths if name.startswith('frequency')]:
+            old = swaths[frequency].get('inputDataExceptionMask')
+            if old is None or old.dtype != np.uint8:
+                continue
+            values = old[()].astype(np.uint16) | 0xFF00
+            # Keep the layout and attributes of the layer it replaces.
+            layout = {'chunks': old.chunks, 'compression': old.compression, 'shuffle': old.shuffle}
+            attributes = dict(old.attrs)
+            del swaths[frequency]['inputDataExceptionMask']
+            new = swaths[frequency].create_dataset('inputDataExceptionMask', data=values, **layout)
+            new.attrs.update(attributes)
+            log.info(f'Widened the uint8 inputDataExceptionMask of {frequency} to uint16.')
+
+
 def process_gcov(
     scene: str,
     frequency: str | None = None,
@@ -215,7 +242,8 @@ def process_gcov(
     epsg_code = get_epsg_code(rslc_path)
     dem_path = mosaic_tiles('NISAR_DEM', rslc_path, subset, 'dem.tif')
 
-    template_yaml = download_yaml(decode_name(rslc_path, 'RSLC')['search_keyword'])
+    rslc = decode_name(rslc_path, 'RSLC')
+    template_yaml = download_yaml(f'{rslc["track"]}_{rslc["direction"]}_{rslc["frame"]}')
 
     # Crop the RSLCs to the AOI before processing so the radar-domain steps run on a
     # small patch; the crop floors its origin to the multilook looks (see crop_rslc).
@@ -225,6 +253,8 @@ def process_gcov(
         # Stream each RSLC's AOI window into a cropped <scene>.h5, windowed
         # independently from its own orbit; only overlapping image chunks are pulled.
         rslc_path = crop_streamed(scene, rslc_path, subset, dem_path, az_looks=1, rg_looks=1, rg_looks_b=1)
+
+    widen_exception_masks(rslc_path)
 
     yaml_path = get_config(
         rslc_path,
@@ -248,7 +278,7 @@ def process_gcov(
     _, orbit, timing_corrections = gcov_workflow.run(gcov_runconfig.cfg)
 
     with GcovWriter(runconfig=gcov_runconfig, orbit=orbit, timing_corrections_dict=timing_corrections) as gcov_obj:
-        gcov_obj.populate_identification_common()
+        gcov_obj.populate_metadata()
 
     output = Path('output/gcov.h5')
     if not output.exists():
