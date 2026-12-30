@@ -3,7 +3,7 @@ FROM ghcr.io/prefix-dev/pixi:latest
 # For opencontainers label definitions, see:
 #    https://github.com/opencontainers/image-spec/blob/master/annotations.md
 LABEL org.opencontainers.image.title="HyP3 isce3 GPU"
-LABEL org.opencontainers.image.description="HyP3 plugin for isce3 processing, with CUDA isce3 for L0B focusing."
+LABEL org.opencontainers.image.description="HyP3 plugin for isce3 processing, with CUDA isce3."
 LABEL org.opencontainers.image.vendor="Alaska Satellite Facility"
 LABEL org.opencontainers.image.authors="username_for_github_actions <email_for@github_actions.com>"
 LABEL org.opencontainers.image.licenses="BSD-3-Clause"
@@ -23,7 +23,7 @@ ENV PYTHONDONTWRITEBYTECODE=true
 ENV NVIDIA_VISIBLE_DEVICES=all
 ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility
 
-RUN apt-get update && apt-get install -y --no-install-recommends git unzip vim wget ca-certificates && \
+RUN apt-get update && apt-get install -y --no-install-recommends git g++ unzip vim patch wget ca-certificates && \
   apt-get clean && rm -rf /var/lib/apt/lists/*
 
 
@@ -52,4 +52,4 @@ RUN pixi install --locked -e gpu
 WORKDIR /home/ubuntu/
 
 ENTRYPOINT ["/hyp3-isce3/src/hyp3_isce3/etc/entrypoint_gpu.sh"]
-CMD ["++process", "focus_l0b", "-h"]
+CMD ["-h"]

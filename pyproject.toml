@@ -44,7 +44,8 @@ develop = [
 gunw = "hyp3_isce3.gunw.process:main"
 focus_l0b = "hyp3_isce3.focus.process:main"
 gcov = "hyp3_isce3.gcov.process:main"
-focus_gcov = "hyp3_isce3.focus_gcov:main"
+focus_gcov = "hyp3_isce3.focus_products:main_gcov"
+focus_gunw = "hyp3_isce3.focus_products:main_gunw"
 
 [project.urls]
 Homepage = "https://github.com/ASFHyP3/hyp3-isce3"
@@ -203,26 +204,10 @@ raider = {git = "https://github.com/dbekaert/RAiDER.git", rev = "v0.5.3"}
 [tool.pixi.feature.gpu]
 platforms = ["linux-64-cuda-12"]
 
-# Only what the focus and GCOV paths import; the gpu environment skips the default feature (InSAR stack, git pypi deps).
+# The default dependencies with the CUDA build of isce3, so the GPU image runs every workflow.
 [tool.pixi.feature.gpu.dependencies]
 isce3 = { version = "0.25.23.*", build = "*cuda*" }
 python = "3.12.*"
-pytest = "*"
-asf_search = "*"
-earthaccess = "*"
-gdal = ">=3"
-geopandas = "*"
-h5py = "*"
-hyp3lib = ">=4,<5"
-# As in the default dependencies above.
-jasper = "<4.3"
-pyyaml = "*"
-s3fs = "*"
-shapely = "*"
-utm = "*"
-
-[tool.pixi.feature.gpu.pypi-dependencies]
-hyp3_isce3 = { path = ".", editable = true }
 
 # Only what `python -m setuptools_scm` needs, for the CI job that reads the version.
 [tool.pixi.feature.version]
@@ -259,7 +244,7 @@ default = { features = ["develop", "pycharm", "py312"], solve-group = "default" 
 py312 = { features = ["develop", "py312"], solve-group = "default" }
 py313 = { features = ["develop", "py313"]}
 py314 = { features = ["develop", "py314"]}
-gpu = { features = ["gpu"], no-default-feature = true }
+gpu = { features = ["gpu"] }
 # The Docker image: no test, lint or IDE packages. Solved with py312, so it is what those tests ran on.
 production = { features = ["py312"], solve-group = "default" }
 version = { features = ["version"], no-default-feature = true }
