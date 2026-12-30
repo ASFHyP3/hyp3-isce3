@@ -3,7 +3,8 @@
 import h5py
 import numpy as np
 
-from hyp3_isce3.gcov.process import widen_exception_masks
+from hyp3_isce3.gcov import runconfig
+from hyp3_isce3.gcov.inputs import widen_exception_masks
 
 
 def test_widen_exception_masks(tmp_path):
@@ -32,3 +33,16 @@ def test_widen_exception_masks(tmp_path):
         assert (widened.chunks, widened.compression) == ((2, 2), 'gzip')
         # A mask that is already uint16 is left as it is.
         np.testing.assert_array_equal(swaths['frequencyB/inputDataExceptionMask'][()], new_values)
+
+
+def test_get_gcov_template_fallback(monkeypatch, tmp_path):
+    # A frame with no production GCOV gets the shipped runconfig, as a dict, with no file left behind.
+    monkeypatch.chdir(tmp_path)
+
+    def no_production_gcov(level, product, **query):
+        raise ValueError('no granules')
+
+    monkeypatch.setattr(runconfig, 'search_nisar', no_production_gcov)
+    template = runconfig.get_gcov_template('004_A_023')
+    assert 'geocode' in template['runconfig']['groups']['processing']
+    assert not list(tmp_path.iterdir())
