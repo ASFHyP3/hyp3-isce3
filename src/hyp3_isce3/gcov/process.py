@@ -115,14 +115,15 @@ def stage_inputs(
     )
 
 
-def run_gcov(yaml_path: Path) -> Path:
+def run_gcov(yaml_path: Path, output_h5_only: bool = False) -> Path:
     """Run the isce3 GCOV workflow on a runconfig and zip the product, named by its granule ID.
 
     Args:
         yaml_path: Path of the isce3 runconfig (from :func:`stage_inputs`).
+        output_h5_only: Whether to output a zip containing the h5 and runconfig, or the h5 only.
 
     Returns:
-        zip_path: Path of the zip holding the GCOV h5 file and its runconfig; both also sit beside it.
+        Absolute path of the zip holding the GCOV h5 file and its runconfig, or the h5 file if using output_h5_only.
     """
     scratch_path = Path('scratch/')
     scratch_path.mkdir(parents=True, exist_ok=True)
@@ -143,6 +144,10 @@ def run_gcov(yaml_path: Path) -> Path:
         band = next(iter(gcov['science']))
         granule_id = gcov[f'science/{band}/identification/granuleId'][()].decode()
     output = output.rename(f'{granule_id}.h5')
+
+    if output_h5_only:
+        return Path(output)
+
     yaml_path = yaml_path.rename(f'{granule_id}.rc.yaml')
 
     with zipfile.ZipFile(f'{granule_id}.zip', 'w', zipfile.ZIP_DEFLATED) as zip_ref:
@@ -156,6 +161,7 @@ def process_gcov(
     frequency: str | None = None,
     polarizations: list[str] | None = None,
     subset: list[float] | None = None,
+    output_h5_only: bool = False,
 ) -> Path:
     """Create a GCOV product from an RSLC using ISCE3, in a run folder named for the RSLC.
 
@@ -164,9 +170,10 @@ def process_gcov(
         frequency: Frequency band to process - can be 'A' or 'B'.
         polarizations: List of polarizations to process.
         subset: Optional WGS84 bounding box [lon_min, lat_min, lon_max, lat_max] to subset the output GCOV.
+        output_h5_only: Whether to output a zip containing the h5 and runconfig, or the h5 only.
 
     Returns:
-        zip_path: Absolute path of the zip holding the GCOV h5 file and its runconfig.
+        output_path: Absolute path of the zip holding the GCOV h5 file and its runconfig, or the h5 file if using output_h5_only.
     """
     earthaccess.login()
     if Path(scene).is_file():
@@ -176,8 +183,8 @@ def process_gcov(
     run_dir.mkdir(exist_ok=True)
     with contextlib.chdir(run_dir):
         yaml_path = stage_inputs(scene, frequency, polarizations, subset)
-        zip_path = run_gcov(yaml_path)
-    return run_dir / zip_path
+        output_path = run_gcov(yaml_path, output_h5_only)
+    return run_dir / output_path
 
 
 def main() -> None:
@@ -209,6 +216,12 @@ def main() -> None:
         help='Optional WGS84 bounding box to make the GCOV of (LON_MIN LAT_MIN LON_MAX LAT_MAX); '
         'streams just that part of the RSLC',
     )
+    parser.add_argument(
+        '--output-h5-only',
+        type=bool,
+        help='Whether to output a zip containing the h5 and runconfig, or the h5 only.',
+        default=False,
+    )
 
     args = parser.parse_args()
     args.subset = parse_subset(args.subset)
@@ -222,7 +235,7 @@ def main() -> None:
     else:
         scene = args.granule
 
-    product_file = process_gcov(scene, args.frequency, args.polarizations, args.subset)
+    product_file = process_gcov(scene, args.frequency, args.polarizations, args.subset, args.output_h5_only)
 
     if args.bucket:
         upload_file_to_s3(product_file, args.bucket, args.bucket_prefix)
