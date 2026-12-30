@@ -14,7 +14,7 @@ from nisar.products.writers.GcovWriter import GcovWriter
 from nisar.workflows import gcov as gcov_workflow
 from nisar.workflows.gcov_runconfig import GCOVRunConfig
 
-from hyp3_isce3.cli import nullable_list, parse_subset
+from hyp3_isce3.cli import parse_arguments, shared_parser
 from hyp3_isce3.crop_rslc import crop_streamed, geocode_subset_box, get_epsg_code, stream_skeleton
 from hyp3_isce3.gcov.inputs import determine_granule_uri_from_bucket, get_zipped_rslc, widen_exception_masks
 from hyp3_isce3.gcov.runconfig import get_config, get_gcov_template
@@ -189,32 +189,18 @@ def process_gcov(
 
 def main() -> None:
     """Entrypoint for the RSLC to GCOV workflow (++process gcov)."""
-    parser = argparse.ArgumentParser()
+    parser = shared_parser()
     parser.add_argument(
         '--granule',
         default='',
         help='NISAR RSLC granule name, or the path or S3 URI of an RSLC (an h5, or a focus product zip). '
         'Without it, the first RSLC h5 or zip under --bucket and --bucket-prefix is used',
     )
-    parser.add_argument('--bucket', help='AWS S3 bucket HyP3 for upload the final product(s)')
-    parser.add_argument('--bucket-prefix', default='', help='Add a bucket prefix to product(s)')
     parser.add_argument(
         '--frequency',
         choices=['A', 'B'],
         help='Only process this frequency, "A" for the main band and "B" for the 5 MHz side band; '
         'default every frequency the RSLC holds. With --subset only that frequency is streamed',
-    )
-    parser.add_argument(
-        '--polarizations',
-        nargs='+',
-        help='Only process these polarizations, in every frequency (e.g. HH); default all',
-    )
-    parser.add_argument(
-        '--subset',
-        type=nullable_list,
-        nargs='*',
-        help='Optional WGS84 bounding box to make the GCOV of (LON_MIN LAT_MIN LON_MAX LAT_MAX); '
-        'streams just that part of the RSLC',
     )
     parser.add_argument(
         '--output-h5-only',
@@ -223,8 +209,7 @@ def main() -> None:
         default=False,
     )
 
-    args = parser.parse_args()
-    args.subset = parse_subset(args.subset)
+    args = parse_arguments(parser)
 
     if not args.granule:
         try:

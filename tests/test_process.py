@@ -420,9 +420,7 @@ def test_main_makes_local_rslc_paths_absolute(tmp_path, monkeypatch):
     (tmp_path / 'refocused.h5').touch()
     monkeypatch.chdir(tmp_path)
     called: dict = {}
-    monkeypatch.setattr(
-        process, 'process_isce3', lambda g1, g2, subset, runconfig_overrides: called.update(granules=[g1, g2])
-    )
+    monkeypatch.setattr(process, 'process_isce3', lambda g1, g2, **options: called.update(granules=[g1, g2]))
     monkeypatch.setattr('sys.argv', ['gunw', 'refocused.h5', 'NISAR_L1_PR_RSLC_a_granule_name'])
     process.main()
     assert called['granules'] == [str((tmp_path / 'refocused.h5').resolve()), 'NISAR_L1_PR_RSLC_a_granule_name']

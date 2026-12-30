@@ -14,7 +14,7 @@ from nisar.products.readers import SLC
 from nisar.workflows import h5_prep, insar
 from nisar.workflows.insar_runconfig import InsarRunConfig
 
-from hyp3_isce3.cli import nullable_list, parse_subset
+from hyp3_isce3.cli import nullable_list, parse_arguments, shared_parser
 from hyp3_isce3.crop_rslc import (
     crop_streamed,
     geocode_subset_box,
@@ -116,6 +116,7 @@ def process_isce3(
     secondary_scene: str,
     subset: list[float] | None = None,
     runconfig_overrides: dict[str, object] | None = None,
+    polarizations: list[str] | None = None,
 ) -> Path:
     """Run the isce3 InSAR workflow to produce a GUNW for a pair of RSLCs.
 
@@ -127,6 +128,7 @@ def process_isce3(
         secondary_scene: Name of the other input scene.
         subset: Optional WGS84 bounding box [lon_min, lat_min, lon_max, lat_max] to subset the output GUNW.
         runconfig_overrides: Runconfig settings to change, from :func:`parse_runconfig_overrides`.
+        polarizations: Only process these polarizations (e.g. ['HH']); None processes every one both RSLCs hold.
 
     Returns:
         zip_path: Absolute path of the zip holding the GUNW h5 file and its runconfig.
@@ -139,7 +141,7 @@ def process_isce3(
     run_dir = Path(product_id).resolve()
     run_dir.mkdir(exist_ok=True)
     with contextlib.chdir(run_dir):
-        yaml_path = stage_pair(reference_scene, secondary_scene, subset, runconfig_overrides)
+        yaml_path = stage_pair(reference_scene, secondary_scene, subset, runconfig_overrides, polarizations)
         gunw_path = run_insar(yaml_path)
         # Name the product by the granule ID isce3 wrote into it, which follows the NISAR GUNW
         # filename convention: isce3 derives the GUNW mode and polarization codes from the RSLCs'
@@ -169,6 +171,7 @@ def stage_pair(
     secondary_scene: str,
     subset: list[float] | None,
     runconfig_overrides: dict[str, object] | None = None,
+    polarizations: list[str] | None = None,
 ) -> Path:
     """Download and crop the inputs of a pair and write its runconfig, all in the current directory.
 
@@ -177,6 +180,7 @@ def stage_pair(
         secondary_scene: Name of the secondary (later) scene.
         subset: Optional WGS84 bounding box [lon_min, lat_min, lon_max, lat_max] to subset the output GUNW.
         runconfig_overrides: Runconfig settings to change, from :func:`parse_runconfig_overrides`.
+        polarizations: Only process these polarizations (e.g. ['HH']); None processes every one both RSLCs hold.
 
     Returns:
         yaml_path: Path of the runconfig naming the staged inputs.
@@ -217,11 +221,11 @@ def stage_pair(
         # Point the template at a polarization and ionosphere method this pair can supply.
         reference_pols = get_polarizations(SLC(hdf5file=reference_path))
         secondary_pols = get_polarizations(SLC(hdf5file=secondary_path))
-        fit_template_to_rslcs(runconfig, reference_pols, secondary_pols)
+        fit_template_to_rslcs(runconfig, reference_pols, secondary_pols, polarizations)
         if runconfig_overrides:
             apply_runconfig_overrides(runconfig, runconfig_overrides)
         # Stop here, before the crops, if either RSLC lacks a polarization the runconfig processes.
-        listed, polarizations = get_processed_polarizations(runconfig)
+        listed, kept_polarizations = get_processed_polarizations(runconfig)
         check_polarizations(reference_pols, secondary_pols, listed)
 
         # Crop the RSLCs to the AOI before processing so the radar-domain steps run on a
@@ -246,7 +250,7 @@ def stage_pair(
                     az_looks=az_step,
                     rg_looks=rg_step,
                     rg_looks_b=rg_looks_b,
-                    polarizations=polarizations,
+                    polarizations=kept_polarizations,
                 )
                 for scene, skeleton in zip(scenes, (reference_path, secondary_path))
             ]
@@ -319,21 +323,12 @@ def run_insar(yaml_path: Path) -> Path:
 
 def main() -> None:
     """Entrypoint for the GUNW workflow (++process gunw)."""
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--bucket', help='AWS S3 bucket HyP3 for upload the final product(s)')
-    parser.add_argument('--bucket-prefix', default='', help='Add a bucket prefix to product(s)')
-
+    parser = shared_parser()
     parser.add_argument(
         'granules',
         type=str.split,
         nargs='+',
         help='NISAR RSLC granule names, or paths of local RSLC h5 files',
-    )
-    parser.add_argument(
-        '--subset',
-        type=nullable_list,
-        nargs='*',
-        help='Optional WGS84 bounding box to subset the output GUNW (LON_MIN LAT_MIN LON_MAX LAT_MAX)',
     )
     parser.add_argument(
         '--runconfig-overrides',
@@ -343,7 +338,7 @@ def main() -> None:
         help=f'isce3 runconfig settings to change, as KEY=VALUE. Allowed keys: {sorted(RUNCONFIG_OVERRIDES)}',
     )
 
-    args = parser.parse_args()
+    args = parse_arguments(parser)
 
     args.granules = [item for sublist in args.granules for item in sublist]
     # Make local RSLC paths absolute, as the run changes into its own working folder.
@@ -353,14 +348,19 @@ def main() -> None:
 
     try:
         # checked here so a bad value stops the run before anything is downloaded
-        args.subset = parse_subset(args.subset)
         runconfig_overrides = parse_runconfig_overrides(args.runconfig_overrides)
     except ValueError as error:
         parser.error(str(error))
 
     # process_isce3 orders the pair itself (earlier acquisition becomes the reference).
     granule_1, granule_2 = args.granules
-    product_file = process_isce3(granule_1, granule_2, subset=args.subset, runconfig_overrides=runconfig_overrides)
+    product_file = process_isce3(
+        granule_1,
+        granule_2,
+        subset=args.subset,
+        runconfig_overrides=runconfig_overrides,
+        polarizations=args.polarizations,
+    )
 
     if args.bucket:
         upload_file_to_s3(product_file, args.bucket, args.bucket_prefix)

@@ -223,12 +223,18 @@ def get_gunw_template(frame: str, bandwidth_mhz: int) -> dict:
     return yaml.safe_load(fallback.read_text())
 
 
-def fit_template_to_rslcs(runconfig: dict, reference: dict[str, list[str]], secondary: dict[str, list[str]]) -> None:
+def fit_template_to_rslcs(
+    runconfig: dict,
+    reference: dict[str, list[str]],
+    secondary: dict[str, list[str]],
+    polarizations: list[str] | None = None,
+) -> None:
     """Set the template to what both RSLCs hold: their frequency A polarizations, and frequency B or not.
 
     A template comes from another pair (or the fallback), so its frequency A polarizations are that
     pair's, e.g. HH for a pair that holds only VV. An interferogram needs the same polarization in
-    both scenes, so the polarizations the two RSLCs share replace the template's list.
+    both scenes, so the polarizations the two RSLCs share replace the template's list, limited to the
+    requested ones if any.
 
     The ionosphere correction is turned off when its method needs a frequency B that either RSLC lacks.
 
@@ -236,9 +242,10 @@ def fit_template_to_rslcs(runconfig: dict, reference: dict[str, list[str]], seco
         runconfig: The GUNW runconfig template, edited in place.
         reference: Reference RSLC polarizations per frequency group, from get_polarizations.
         secondary: Secondary RSLC polarizations per frequency group, from get_polarizations.
+        polarizations: Only process these frequency A polarizations; None processes every shared one.
 
     Raises:
-        ValueError: When the RSLCs share no frequency A polarization.
+        ValueError: When the RSLCs share no frequency A polarization, or lack a requested one.
     """
     processing = runconfig['runconfig']['groups']['processing']
 
@@ -249,7 +256,14 @@ def fit_template_to_rslcs(runconfig: dict, reference: dict[str, list[str]], seco
             f'The RSLCs share no frequency A polarization: the reference holds '
             f'{reference.get("frequencyA", [])} and the secondary holds {secondary.get("frequencyA", [])}'
         )
-    log.info(f'Processing frequency A {common}, the polarizations both RSLCs hold.')
+    if polarizations:
+        missing = sorted(set(polarizations) - set(common))
+        if missing:
+            raise ValueError(
+                f'--polarizations asks for {missing}, but the frequency A ones both RSLCs hold are {common}'
+            )
+        common = sorted(set(polarizations))
+    log.info(f'Processing frequency A {common}.')
     input_subset = processing.setdefault('input_subset', {})
     input_subset['list_of_frequencies'] = {**(input_subset.get('list_of_frequencies') or {}), 'A': common}
 
