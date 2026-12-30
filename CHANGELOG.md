@@ -10,8 +10,8 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 - `gcov` workflow to create custom GCOV products from RSLCs.
-- `++process focus_gcov <L0B granule> --frame <frame>` focuses an L0B and makes a GCOV from the RSLC in one run, with the `--polarizations`, `--subset` and `--gpu` options of `focus_l0b`. The GPU image runs it too.
-- The GPU image no longer selects `focus_l0b` itself: pass `++process focus_l0b` or `++process focus_gcov`, as with the CPU image.
+- `++process focus_gcov <L0B granule> --frame <frame>` focuses an L0B and makes a GCOV from the RSLC in one run, and `++process focus_gunw <L0B granule> <L0B granule> --frame <frame>` focuses two and makes a GUNW. Both take the options of `focus_l0b`. With `--gpu true` (the default) `focus_gunw` also runs the GUNW steps isce3 has GPU code for on the GPU.
+- The `gpu` pixi environment is now the default dependencies with the CUDA build of isce3, so the GPU image runs every workflow. It no longer selects `focus_l0b` itself: pass `++process`, as with the CPU image.
 - A GUNW pair whose RSLCs have different CRIDs (e.g. `P05023` and `P05036`) now logs a warning to check the GUNW for artifacts, such as range ramps in the ionospheric correction. The run still proceeds.
 
 ## [1.0.0]

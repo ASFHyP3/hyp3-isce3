@@ -51,14 +51,19 @@ python -m hyp3_isce3 ++process focus_l0b \
 
 `--gpu false` focuses on the CPU instead, which is much slower and meant for machines without a GPU.
 
-`++process focus_gcov` takes the same arguments, then makes a GCOV from the focused RSLC. The GCOV is written to
-the current directory, and the RSLC stays in a folder named for the L0B and frame:
+### From L0Bs to a GCOV or a GUNW
+
+`++process focus_gcov` focuses an L0B and makes a GCOV from it. `++process focus_gunw` focuses two L0Bs of the same
+track and makes a GUNW. Both take the options of `focus_l0b`:
 
 ```
 python -m hyp3_isce3 ++process focus_gcov \
   NISAR_L0_PR_RRSD_004_085_D_156S_20251104T023255_20251104T023345_P05023_F_J_001 \
   --frame 72 --subset -115.3 32.3 -115.1 32.5
 ```
+
+The RSLCs stay in the working directory, each in a folder named for its L0B and frame. Only the GCOV or GUNW is
+uploaded to `--bucket`.
 
 ### Earthdata Login Credentials
 
