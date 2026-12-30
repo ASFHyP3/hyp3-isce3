@@ -245,8 +245,11 @@ def geocode_subset_box(subset: list[float], epsg_code: int, runconfig: dict) -> 
         return xmin, ymin, xmax, ymax
 
     ax, ay = float(geocode['top_left']['x_abs']), float(geocode['top_left']['y_abs'])
-    px = float(geocode['output_posting']['A']['x_posting'])  # coarsest posting; finer layers divide it
-    py = float(geocode['output_posting']['A']['y_posting'])
+    # The coarsest posting of any frequency; finer layers divide it. A GUNW posts frequency A coarsest,
+    # a GCOV frequency B (e.g. A at 10 m and B at 80 m).
+    postings = geocode['output_posting'].values()
+    px = max(float(posting['x_posting']) for posting in postings)
+    py = max(float(posting['y_posting']) for posting in postings)
 
     # Snap each corner to anchor + integer*posting, expanding outward to keep full AOI coverage.
     xmin = snap_to_grid(xmin, px, ax)
