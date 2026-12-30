@@ -234,11 +234,20 @@ def stage_pair(
             # decorrelated areas).
             subset_utm = geocode_subset_box(subset, epsg_code, runconfig)
             az_step, rg_step, rg_looks_b = get_multilook_looks(runconfig)
-            looks = {'az_looks': az_step, 'rg_looks': rg_step, 'rg_looks_b': rg_looks_b}
             # Stream each RSLC's AOI window into a cropped <scene>.h5, windowed independently from
             # its own orbit; only the overlapping chunks of the processed polarizations are pulled.
             crop_jobs = [
-                pool.submit(crop_streamed, scene, skeleton, subset, dem_path, polarizations=polarizations, **looks)
+                pool.submit(
+                    crop_streamed,
+                    scene,
+                    skeleton,
+                    subset,
+                    dem_path,
+                    az_looks=az_step,
+                    rg_looks=rg_step,
+                    rg_looks_b=rg_looks_b,
+                    polarizations=polarizations,
+                )
                 for scene, skeleton in zip(scenes, (reference_path, secondary_path))
             ]
 
