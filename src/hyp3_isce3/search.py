@@ -1,6 +1,7 @@
 """Find NISAR products in CMR across their maturity collections."""
 
 import logging
+from typing import Any
 
 import backoff
 import earthaccess
@@ -33,10 +34,9 @@ def nisar_short_names(level: str, product: str) -> list[str]:
 
 # The waits are 10, 20, 40, ... seconds, for up to 5 minutes; CMR asks for 10 when it is busy.
 @backoff.on_exception(backoff.expo, RuntimeError, factor=10, max_time=300, jitter=None)
-def search_cmr(**query: object) -> list[earthaccess.DataGranule]:
+def search_cmr(**query: Any) -> list[earthaccess.DataGranule]:  # noqa: ANN401
     """Search CMR, waiting and trying again when it fails (earthaccess raises RuntimeError, e.g. when CMR is busy)."""
-    # count=-1 (all results) is earthaccess's default, given here so the query keywords can't bind to it.
-    return earthaccess.search_data(count=-1, **query)
+    return earthaccess.search_data(**query)
 
 
 def search_nisar(level: str, product: str, **query: str) -> list[earthaccess.DataGranule]:
@@ -53,7 +53,8 @@ def search_nisar(level: str, product: str, **query: str) -> list[earthaccess.Dat
     short_names = nisar_short_names(level, product)
     results = []
     for short_name in short_names:
-        results += search_cmr(short_name=short_name, **query)
+        # count=-1 (all results) is earthaccess's default, given here so the query keywords can't bind to it.
+        results += search_cmr(count=-1, short_name=short_name, **query)
     if not results:
         raise ValueError(f'No NISAR {level} {product} granule found for {query} in {short_names}')
     # L0B granules are named for their product type, RRSD, but names.py calls them L0B like the rest of the code.
