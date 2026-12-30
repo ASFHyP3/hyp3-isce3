@@ -51,6 +51,15 @@ python -m hyp3_isce3 ++process focus_l0b \
 
 `--gpu false` focuses on the CPU instead, which is much slower and meant for machines without a GPU.
 
+`++process focus_gcov` takes the same arguments, then makes a GCOV from the focused RSLC. The GCOV is written to
+the current directory, and the RSLC stays in a folder named for the L0B and frame:
+
+```
+python -m hyp3_isce3 ++process focus_gcov \
+  NISAR_L0_PR_RRSD_004_085_D_156S_20251104T023255_20251104T023345_P05023_F_J_001 \
+  --frame 72 --subset -115.3 32.3 -115.1 32.5
+```
+
 ### Earthdata Login Credentials
 
 The user must provide their Earthdata Login credentials in order to download input data.
