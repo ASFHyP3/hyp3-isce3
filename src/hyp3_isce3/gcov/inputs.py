@@ -1,6 +1,8 @@
 """Find and prepare the RSLC a GCOV run reads, the steps no other workflow uses."""
 
 import logging
+import zipfile
+from pathlib import Path
 
 import h5py
 import numpy as np
@@ -24,16 +26,36 @@ def determine_granule_uri_from_bucket(bucket: str, prefix: str) -> str:
     log.info(f'Looking for granule in {granule_folder}')
 
     s3_fs = s3fs.S3FileSystem(anon=False)
-    matches = s3_fs.glob(f'{bucket}/{prefix.rstrip("/")}/*.h5')
+    folder = f'{bucket}/{prefix.rstrip("/")}'
+    # A bare RSLC h5, or the zip ++process focus_l0b uploads (named as an RSLC, so a GCOV zip is not picked up).
+    matches = s3_fs.glob(f'{folder}/*.h5') or s3_fs.glob(f'{folder}/NISAR_L1_*_RSLC_*.zip')
 
     if not matches:
-        raise FileNotFoundError(f'No H5 file found in s3://{bucket}/{prefix}')
+        raise FileNotFoundError(f'No RSLC h5 or zip found in s3://{bucket}/{prefix}')
 
     uri = f's3://{matches[0]}'
 
     log.info(f'Found granule at {uri}')
 
     return uri
+
+
+def get_zipped_rslc(uri: str) -> str:
+    """Copy a zipped RSLC (a ++process focus_l0b product) from S3 and unpack its h5.
+
+    Args:
+        uri: S3 URI of the zip.
+
+    Returns:
+        rslc_path: Absolute path of the RSLC h5 file, in an ``rslc`` folder so a crop of it cannot overwrite it.
+    """
+    zip_name = Path(uri).name
+    s3fs.S3FileSystem(anon=False).get(uri, zip_name)
+    with zipfile.ZipFile(zip_name) as rslc_zip:
+        h5_name = next(name for name in rslc_zip.namelist() if name.endswith('.h5'))
+        rslc_path = rslc_zip.extract(h5_name, 'rslc')
+    Path(zip_name).unlink()
+    return str(Path(rslc_path).resolve())
 
 
 def widen_exception_masks(rslc_path: str) -> None:
