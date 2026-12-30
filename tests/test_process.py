@@ -265,6 +265,19 @@ def test_check_pair_allows_adjacent_frame():
     process.check_pair(reference, secondary)
 
 
+@pytest.mark.parametrize('crid', ['P05023', 'P05026', 'P05036'])
+def test_check_pair_warns_for_different_crids(caplog, crid):
+    process.check_pair(f'/data/{REFERENCE}.h5', f'/data/{SECONDARY.replace("P05023", crid)}.h5')
+
+    if crid == 'P05023':
+        assert not caplog.records
+    else:
+        assert len(caplog.records) == 1
+        assert caplog.records[0].levelname == 'WARNING'
+        assert 'P05023' in caplog.text and crid in caplog.text
+        assert 'check this GUNW for artifacts' in caplog.text
+
+
 @pytest.mark.parametrize(
     'replacement', [('_019_A_011_', '_019_A_013_'), ('_019_A_011_', '_020_A_011_'), ('_019_A_011_', '_019_D_011_')]
 )
