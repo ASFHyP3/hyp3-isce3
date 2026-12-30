@@ -14,7 +14,7 @@ from nisar.products.readers import SLC
 from nisar.workflows import h5_prep, insar
 from nisar.workflows.insar_runconfig import InsarRunConfig
 
-from hyp3_isce3.cli import nullable_list, parse_subset
+from hyp3_isce3.cli import nullable_list, parse_arguments, shared_parser
 from hyp3_isce3.crop_rslc import (
     crop_streamed,
     geocode_subset_box,
@@ -323,27 +323,12 @@ def run_insar(yaml_path: Path) -> Path:
 
 def main() -> None:
     """Entrypoint for the GUNW workflow (++process gunw)."""
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--bucket', help='AWS S3 bucket HyP3 for upload the final product(s)')
-    parser.add_argument('--bucket-prefix', default='', help='Add a bucket prefix to product(s)')
-
+    parser = shared_parser()
     parser.add_argument(
         'granules',
         type=str.split,
         nargs='+',
         help='NISAR RSLC granule names, or paths of local RSLC h5 files',
-    )
-    parser.add_argument(
-        '--subset',
-        type=nullable_list,
-        nargs='*',
-        help='Optional WGS84 bounding box to subset the output GUNW (LON_MIN LAT_MIN LON_MAX LAT_MAX)',
-    )
-    parser.add_argument(
-        '--polarizations',
-        type=nullable_list,
-        nargs='+',
-        help='Only process these polarizations (e.g. HH); default every one both RSLCs hold',
     )
     parser.add_argument(
         '--runconfig-overrides',
@@ -353,9 +338,7 @@ def main() -> None:
         help=f'isce3 runconfig settings to change, as KEY=VALUE. Allowed keys: {sorted(RUNCONFIG_OVERRIDES)}',
     )
 
-    args = parser.parse_args()
-    # Flatten the lists nullable_list makes; None when unset.
-    args.polarizations = [pol for sublist in args.polarizations or [] for pol in sublist] or None
+    args = parse_arguments(parser)
 
     args.granules = [item for sublist in args.granules for item in sublist]
     # Make local RSLC paths absolute, as the run changes into its own working folder.
@@ -365,7 +348,6 @@ def main() -> None:
 
     try:
         # checked here so a bad value stops the run before anything is downloaded
-        args.subset = parse_subset(args.subset)
         runconfig_overrides = parse_runconfig_overrides(args.runconfig_overrides)
     except ValueError as error:
         parser.error(str(error))

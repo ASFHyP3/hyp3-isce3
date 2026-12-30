@@ -26,7 +26,11 @@ def test_parse_subset():
 
 @pytest.mark.parametrize(
     ('workflow', 'arguments'),
-    [(gunw_process, ['granule_1', 'granule_2']), (focus_process, ['granule', '--frame', '20'])],
+    [
+        (focus_process, ['granule', '--frame', '20']),
+        (gunw_process, ['granule_1', 'granule_2']),
+        (gcov_process, ['--granule', 'granule']),
+    ],
 )
 def test_bad_subset_is_a_usage_error(monkeypatch, capsys, workflow, arguments):
     monkeypatch.setattr('sys.argv', ['hyp3_isce3', *arguments, '--subset', '1 2 3'])
