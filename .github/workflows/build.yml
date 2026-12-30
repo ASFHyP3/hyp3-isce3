@@ -112,18 +112,11 @@ jobs:
         if: ${{ ! github.event.pull_request.head.repo.fork }}
         env:
           IMAGE: ghcr.io/${{ needs.version-info.outputs.repo }}@${{ steps.build.outputs.digest }}
-          VARIANT: ${{ matrix.variant }}
         run: |
-          if [ "$VARIANT" = "gpu" ]; then
-            # The GPU image has no InSAR packages, so it cannot run gunw. The runner has no GPU, so declare the CUDA version for pixi.
-            docker run --rm -e CONDA_OVERRIDE_CUDA=12.9 $IMAGE ++process focus_l0b -h
-            docker run --rm -e CONDA_OVERRIDE_CUDA=12.9 $IMAGE ++process focus_gcov -h
-          else
-            docker run --rm $IMAGE ++process gunw -h
-            docker run --rm $IMAGE ++process focus_l0b -h
-            docker run --rm $IMAGE ++process gcov -h
-            docker run --rm $IMAGE ++process focus_gcov -h
-          fi
+          # The runner has no GPU, so declare the CUDA version the GPU image's pixi environment requires.
+          for process in gunw focus_l0b gcov focus_gcov focus_gunw; do
+            docker run --rm -e CONDA_OVERRIDE_CUDA=12.9 $IMAGE ++process $process -h
+          done
 
       - name: Export digest
         run: |

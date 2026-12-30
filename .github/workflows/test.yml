@@ -21,9 +21,9 @@ jobs:
     permissions:
       contents: read
 
-  focus-starts-in-gpu-environment:
-    # The gpu environment has only the focus and GCOV workflows' dependencies. Printing the help loads a whole
-    # workflow, so this fails if one starts importing a package that environment does not have.
+  workflows-start-in-gpu-environment:
+    # The gpu environment is solved apart from the tested ones. Printing the help loads a whole workflow, so
+    # this fails if that environment cannot import one.
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -39,6 +39,7 @@ jobs:
         with:
           environments: gpu
 
-      - run: pixi run -e gpu python -m hyp3_isce3 ++process focus_l0b -h
-
-      - run: pixi run -e gpu python -m hyp3_isce3 ++process focus_gcov -h
+      - run: |
+          for process in gunw focus_l0b gcov focus_gcov focus_gunw; do
+            pixi run -e gpu python -m hyp3_isce3 ++process $process -h
+          done
