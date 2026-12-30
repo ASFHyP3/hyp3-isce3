@@ -8,8 +8,8 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.1.0]
 
-### Added 
-- `gcov` workflow to create custom GCOV products from RSLCs. 
+### Added
+- `gcov` workflow to create custom GCOV products from RSLCs.
 - A GUNW pair whose RSLCs have different CRIDs (e.g. `P05023` and `P05036`) now logs a warning to check the GUNW for artifacts, such as range ramps in the ionospheric correction. The run still proceeds.
 
 ## [1.0.0]
