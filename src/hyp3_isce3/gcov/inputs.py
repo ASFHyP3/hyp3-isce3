@@ -1,39 +1,12 @@
-"""Find and prepare the RSLC a GCOV run reads, the steps no other workflow uses."""
+"""Prepare the RSLC a GCOV run reads, the step no other workflow uses."""
 
 import logging
 
 import h5py
 import numpy as np
-import s3fs
 
 
 log = logging.getLogger(__name__)
-
-
-def determine_granule_uri_from_bucket(bucket: str, prefix: str) -> str:
-    """Get the URI for a RSLC within a given bucket and bucket prefix.
-
-    Args:
-        bucket: AWS S3 bucket to search in.
-        prefix: AWS s3 prefix within the bucket to search in.
-
-    Returns: S3 URI of the granule
-    """
-    granule_folder = f's3://{bucket}/{prefix}'
-
-    log.info(f'Looking for granule in {granule_folder}')
-
-    s3_fs = s3fs.S3FileSystem(anon=False)
-    matches = s3_fs.glob(f'{bucket}/{prefix.rstrip("/")}/*.h5')
-
-    if not matches:
-        raise FileNotFoundError(f'No H5 file found in s3://{bucket}/{prefix}')
-
-    uri = f's3://{matches[0]}'
-
-    log.info(f'Found granule at {uri}')
-
-    return uri
 
 
 def widen_exception_masks(rslc_path: str) -> None:

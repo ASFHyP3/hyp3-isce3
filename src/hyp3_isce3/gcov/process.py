@@ -14,7 +14,7 @@ from nisar.workflows.gcov_runconfig import GCOVRunConfig
 
 from hyp3_isce3.cli import nullable_list, parse_subset
 from hyp3_isce3.crop_rslc import crop_streamed, geocode_subset_box, get_epsg_code, stream_skeleton
-from hyp3_isce3.gcov.inputs import determine_granule_uri_from_bucket, widen_exception_masks
+from hyp3_isce3.gcov.inputs import widen_exception_masks
 from hyp3_isce3.gcov.runconfig import get_config, get_gcov_template
 from hyp3_isce3.inputs import get_orbit, get_rslc, get_tec, mosaic_tiles
 from hyp3_isce3.names import decode_name
@@ -157,12 +157,7 @@ def process_gcov(
 def main() -> None:
     """Entrypoint for the RSLC to GCOV workflow (++process gcov)."""
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        '--granule',
-        default='',
-        help='NISAR RSLC granule name, or the path or S3 URI of an RSLC. '
-        'Without it, the first .h5 under --bucket and --bucket-prefix is used',
-    )
+    parser.add_argument('granule', help='NISAR RSLC granule name, or the path or S3 URI of an RSLC')
     parser.add_argument('--bucket', help='AWS S3 bucket HyP3 for upload the final product(s)')
     parser.add_argument('--bucket-prefix', default='', help='Add a bucket prefix to product(s)')
     parser.add_argument(
@@ -188,16 +183,7 @@ def main() -> None:
     args = parser.parse_args()
     args.subset = parse_subset(args.subset)
 
-    if not args.granule:
-        try:
-            assert args.bucket and args.bucket_prefix
-        except AssertionError:
-            raise ValueError('Either `--granule` or `--bucket` and `--bucket-prefix` must be provided.')
-        scene = determine_granule_uri_from_bucket(args.bucket, args.bucket_prefix)
-    else:
-        scene = args.granule
-
-    product_file = process_gcov(scene, args.frequency, args.polarizations, args.subset)
+    product_file = process_gcov(args.granule, args.frequency, args.polarizations, args.subset)
 
     if args.bucket:
         upload_file_to_s3(Path(product_file), args.bucket, args.bucket_prefix)
