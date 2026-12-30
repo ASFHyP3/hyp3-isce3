@@ -143,11 +143,11 @@ def test_get_multilook_looks():
     assert get_multilook_looks(rc) == (48, 65, 13)
 
 
-def test_get_config_without_crid(monkeypatch, tmp_path):
-    # A template without a CRID falls back to the reference RSLC's release.
+def test_get_config_takes_the_reference_rslc_crid(monkeypatch, tmp_path):
+    # A template from another release does not put its CRID on the product; the reference RSLC's is used.
     monkeypatch.chdir(tmp_path)
     template = _make_template()
-    del template['runconfig']['groups']['primary_executable']['composite_release_id']
+    template['runconfig']['groups']['primary_executable']['composite_release_id'] = 'P05036'
     yaml_path = get_config(
         f'{REFERENCE}.h5',
         f'{SECONDARY}.h5',

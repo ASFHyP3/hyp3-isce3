@@ -165,8 +165,8 @@ def test_production_runconfig_looks_match_bandwidth(monkeypatch, tmp_path, gunw_
         def __init__(self, mode: str) -> None:
             self.name = f'NISAR_L2_PR_GUNW_023_002_A_163_029_{mode}_{TIMES}_P05023_N_F_J_001'
 
-        def data_links(self) -> list[str]:
-            return [f'https://example.com/{self.name}/{self.name}.h5']
+        def __getitem__(self, key: str) -> dict[str, str]:
+            return {'GranuleUR': self.name}
 
         def find_urls(self, pattern: str) -> list[str]:
             return [f'https://example.com/{self.name}/{self.name}.rc.yaml']
@@ -248,8 +248,8 @@ def test_fallback_target_from_another_bandwidth(monkeypatch, tmp_path, parameter
     class Gunw:
         """A stand-in CMR result and asf_search result for the frame's production GUNW."""
 
-        def data_links(self) -> list[str]:
-            return [f'https://example.com/{name}/{name}.h5']
+        def __getitem__(self, key: str) -> dict[str, str]:
+            return {'GranuleUR': name}
 
         def find_urls(self, pattern: str) -> list[str]:
             return [f'https://example.com/{name}/{name}.rc.yaml']
