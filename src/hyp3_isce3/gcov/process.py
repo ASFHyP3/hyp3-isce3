@@ -59,8 +59,8 @@ def process_gcov(
     except RuntimeError:
         orbit_path = None
 
-    freqs = granule_name.split('_')[8]
-    if freqs == '0505' or freqs == '0005':
+    rslc = decode_name(rslc_path, 'RSLC')
+    if rslc['mode'] in ('0505', '0005'):
         log.info('Detected 5MHz product, only frequency B will be processed.')
         frequencies = ['B']
     elif frequency:
@@ -72,7 +72,6 @@ def process_gcov(
     epsg_code = get_epsg_code(rslc_path)
     dem_path = mosaic_tiles('NISAR_DEM', rslc_path, subset, 'dem.tif')
 
-    rslc = decode_name(rslc_path, 'RSLC')
     runconfig = get_gcov_template(f'{rslc["track"]}_{rslc["direction"]}_{rslc["frame"]}', rslc['bandwidth_mhz'])
 
     # Crop the RSLCs to the AOI before processing so the radar-domain steps run on a
@@ -162,7 +161,7 @@ def main() -> None:
     s3_uri = None
     if scene.startswith('s3'):
         s3_uri = scene
-        scene = s3_uri.split('/')[-1]
+        scene = Path(s3_uri).name
 
     product_file = process_gcov(scene, args.frequency, args.polarizations, args.subset, s3_uri=s3_uri)
 
