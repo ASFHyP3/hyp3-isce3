@@ -91,8 +91,9 @@ def get_config(
     # A subset covers only part of the frame, so mark it partial ('P') per the NISAR naming convention.
     if subset_utm:
         coverage = 'P'
-    # Fall back to the RSLC's release if the template carries no CRID.
-    executable['composite_release_id'] = executable.get('composite_release_id') or crid
+    # The product is made from this RSLC, so it carries the RSLC's release, not the template's
+    # (the template can come from another cycle and release).
+    executable['composite_release_id'] = crid
     executable['partial_granule_id'] = (
         f'NISAR_L2_OD_GCOV_{rslc["cycle"]}_{rslc["track"]}_'
         f'{rslc["direction"]}_{rslc["frame"]}_{{MODE}}_{{POLE}}_{rslc["source"]}_'
@@ -102,6 +103,7 @@ def get_config(
 
     # Pin the geocode and radar_grid_cubes output grids to the AOI and projection.
     # The RSLC crop carries a margin, so this geocode box is the final crop.
+    geocode = groups['processing'].setdefault('geocode', {})
     if subset_utm:
         xmin, ymin, xmax, ymax = subset_utm
         for block in ('geocode', 'radar_grid_cubes'):
@@ -109,11 +111,14 @@ def get_config(
             grid['output_epsg'] = output_epsg
             grid['top_left'] = {'x_abs': xmin, 'y_abs': ymax}
             grid['bottom_right'] = {'x_abs': xmax, 'y_abs': ymin}
-    elif groups['processing'].get('geocode', {}).get('output_epsg') is None:
+    elif geocode.get('output_epsg') is None:
         # Only the fallback runconfig has a blank geocode projection, and isce3 would otherwise take
         # the DEM's lat/lon EPSG; use the scene's UTM zone (isce3 copies it to radar_grid_cubes).
-        groups['processing'].setdefault('geocode', {})['output_epsg'] = output_epsg
-        geocode = groups['processing']['geocode']
+        geocode['output_epsg'] = output_epsg
+    if geocode.get('x_snap') is None:
+        # Production grids sit on multiples of the coarsest posting (80 m). The fallback runconfig has no
+        # frame grid for the subset box to snap to, so have isce3 snap the grid to those multiples itself.
+        # On a production template the corners are already there and this changes nothing.
         postings = geocode['output_posting'].values()
         geocode['x_snap'] = max(posting['x_posting'] for posting in postings)
         geocode['y_snap'] = max(posting['y_posting'] for posting in postings)
