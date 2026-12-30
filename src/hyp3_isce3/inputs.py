@@ -4,33 +4,14 @@ The focus workflow imports this module, so it can only use packages in the gpu e
 """
 
 from pathlib import Path
-from urllib.parse import urlparse
 
-import boto3
 import earthaccess
+import s3fs
 from nisar.workflows import stage_dem
 from osgeo import gdal
 
 from hyp3_isce3.names import decode_name
 from hyp3_isce3.search import find_rslc
-
-
-def download_from_s3(s3_uri: str) -> str:
-    """Download product from S3.
-
-    Args:
-        s3_uri: The URI for the product to be downloaded.
-
-    Returns:
-        Path to the downloaded file.
-    """
-    parsed = urlparse(s3_uri)
-    bucket = parsed.netloc
-    key = parsed.path.lstrip('/')
-    filename = Path(key).name
-    s3 = boto3.client('s3')
-    s3.download_file(Bucket=bucket, Key=key, Filename=filename)
-    return filename
 
 
 def get_rslc(granule_name: str) -> str:
@@ -46,7 +27,10 @@ def get_rslc(granule_name: str) -> str:
     if Path(granule_name).is_file():
         return granule_name
     if granule_name.startswith('s3'):
-        return download_from_s3(granule_name)
+        # Copy the RSLC from our own bucket into the working directory.
+        filename = Path(granule_name).name
+        s3fs.S3FileSystem(anon=False).get(granule_name, filename)
+        return filename
     # Same lookup as the streaming path; keep only the .h5 in case the granule ships other files.
     files = earthaccess.download([find_rslc(granule_name)])
     h5_files = [f for f in files if str(f).endswith('.h5')]

@@ -43352,6 +43352,7 @@ packages:
   name: hyp3-isce3
   requires_dist:
   - boto3
+  - s3fs
   - setuptools-scm ; extra == 'develop'
   - mypy ; extra == 'develop'
   - scipy-stubs==1.18.1.1 ; extra == 'develop'

@@ -25,6 +25,7 @@ classifiers=[
 # so a pip install of this package alone cannot run it.
 dependencies = [
     "boto3",
+    "s3fs",
 ]
 dynamic = ["version"]
 
@@ -156,6 +157,7 @@ python-dateutil = "*"
 pytest = "*"
 rasterio="*"
 requests = ">=2.0"
+s3fs = "*"
 scipy = ">=1.0"
 utm = "*"
 xarray = "*"
@@ -214,6 +216,7 @@ hyp3lib = ">=4,<5"
 # As in the default dependencies above.
 jasper = "<4.3"
 pyyaml = "*"
+s3fs = "*"
 shapely = "*"
 
 [tool.pixi.feature.gpu.pypi-dependencies]
