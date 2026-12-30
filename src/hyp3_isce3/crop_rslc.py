@@ -245,8 +245,8 @@ def geocode_subset_box(subset: list[float], epsg_code: int, runconfig: dict) -> 
         return xmin, ymin, xmax, ymax
 
     ax, ay = float(geocode['top_left']['x_abs']), float(geocode['top_left']['y_abs'])
-    # The coarsest posting of any frequency; finer layers divide it. A GUNW posts frequency A coarsest,
-    # a GCOV frequency B (e.g. A at 10 m and B at 80 m).
+    # Snap to the coarsest posting listed; finer layers divide it. A GUNW runconfig lists only frequency A
+    # here (80 m). A GCOV lists A and B, with B the coarser (e.g. A at 10 m and B at 80 m).
     postings = geocode['output_posting'].values()
     px = max(float(posting['x_posting']) for posting in postings)
     py = max(float(posting['y_posting']) for posting in postings)
