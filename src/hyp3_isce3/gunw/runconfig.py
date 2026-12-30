@@ -122,9 +122,8 @@ def get_config(
     # A subset covers only part of the frame, so mark it partial ('P') per the NISAR naming convention.
     if subset_utm:
         coverage = 'P'
-    # Keep the template's CRID: production stamps a GUNW with the release that made it, not its RSLCs'
-    # (a P05023 + P05036 pair gives a P05036 GUNW), and the template's release is the one whose settings
-    # this run uses. Fall back to the reference RSLC's release if the template carries no CRID.
+    # Keep the template's CRID, as production names a GUNW by the release that made it, not its RSLCs'.
+    # Fall back to the reference RSLC's release if the template carries no CRID.
     executable['composite_release_id'] = executable.get('composite_release_id') or crid
     # isce3 names the mode after the narrower frequency A bandwidth, but has no code for 5 MHz and
     # writes 'nan', so name that one here in the same pattern (e.g. 4000 for 40 MHz, 0500 for 5 MHz).

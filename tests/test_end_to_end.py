@@ -201,9 +201,11 @@ def test_focus_cerro_prieto_from_asf(tmp_path, monkeypatch):
     check_rslc(zip_path, 'HH')
 
 
-def check_gcov(gcov_path: Path) -> None:
-    """Check the product has its runconfig beside it, its metadata groups, and usable backscatter in every layer."""
-    assert gcov_path.with_suffix('.rc.yaml').exists()
+def check_gcov(zip_path: Path) -> None:
+    """Check the zip holds the product and its runconfig, and the product its metadata and usable backscatter."""
+    gcov_path = zip_path.with_suffix('.h5')
+    with zipfile.ZipFile(zip_path) as product_zip:
+        assert sorted(product_zip.namelist()) == [gcov_path.name, zip_path.with_suffix('.rc.yaml').name]
     # isce3 fills the name's {...} tokens; one left over means the name pattern has a token isce3 does not know.
     assert '{' not in gcov_path.name, gcov_path.name
     with h5py.File(gcov_path) as gcov:
@@ -232,8 +234,8 @@ def test_gcov_story_county_from_asf(tmp_path, monkeypatch):
     # One summer scene over Iowa cropland with everything streamed or downloaded from ASF; needs an Earthdata login.
     monkeypatch.chdir(tmp_path)
     with skip_if_asf_down():
-        gcov_name = gcov_process.process_gcov(STORY_COUNTY, subset=STORY_COUNTY_SUBSET)
-    check_gcov(tmp_path / gcov_name)
+        zip_path = gcov_process.process_gcov(STORY_COUNTY, subset=STORY_COUNTY_SUBSET)
+    check_gcov(zip_path)
 
 
 @pytest.mark.asf
@@ -346,5 +348,5 @@ def test_gcov_random_recent_rslc(tmp_path, monkeypatch):
     print(f'scene: {scene} subset: {subset}')
     monkeypatch.chdir(tmp_path)
     with skip_if_asf_down():
-        gcov_name = gcov_process.process_gcov(scene, subset=subset)
-    check_gcov(tmp_path / gcov_name)
+        zip_path = gcov_process.process_gcov(scene, subset=subset)
+    check_gcov(zip_path)

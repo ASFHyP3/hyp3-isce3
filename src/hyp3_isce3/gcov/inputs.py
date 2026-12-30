@@ -1,12 +1,33 @@
-"""Prepare the RSLC a GCOV run reads, the step no other workflow uses."""
+"""Prepare the RSLC a GCOV run reads, the steps no other workflow uses."""
 
 import logging
+import zipfile
+from pathlib import Path
 
 import h5py
 import numpy as np
+import s3fs
 
 
 log = logging.getLogger(__name__)
+
+
+def get_zipped_rslc(uri: str) -> str:
+    """Copy a zipped RSLC (a ++process focus_l0b product) from S3 and unpack its h5.
+
+    Args:
+        uri: S3 URI of the zip.
+
+    Returns:
+        rslc_path: Absolute path of the RSLC h5 file, in an ``rslc`` folder so a crop of it cannot overwrite it.
+    """
+    zip_name = Path(uri).name
+    s3fs.S3FileSystem(anon=False).get(uri, zip_name)
+    with zipfile.ZipFile(zip_name) as rslc_zip:
+        h5_name = next(name for name in rslc_zip.namelist() if name.endswith('.h5'))
+        rslc_path = rslc_zip.extract(h5_name, 'rslc')
+    Path(zip_name).unlink()
+    return str(Path(rslc_path).resolve())
 
 
 def widen_exception_masks(rslc_path: str) -> None:

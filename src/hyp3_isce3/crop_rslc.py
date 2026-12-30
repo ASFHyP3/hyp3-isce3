@@ -581,6 +581,7 @@ def crop_streamed(
     rg_looks: int,
     rg_looks_b: int | None = None,
     polarizations: list[str] | None = None,
+    frequency: str | None = None,
 ) -> str:
     """Solve the radar window from the skeleton, then stream-crop the window to ``<scene>.h5``.
 
@@ -588,7 +589,8 @@ def crop_streamed(
     ancillary downloads) and reads only the windowed image chunks. ``bbox_wgs84`` is
     [lon_min, lat_min, lon_max, lat_max]; ``margin``/``az_looks``/``rg_looks``/``rg_looks_b``
     pass through to :func:`aoi_to_radar_window`. ``polarizations`` limits the crop to those
-    polarization images (all of them when None).
+    polarization images (all of them when None), and ``frequency`` ('A' or 'B') to that band's
+    images (the other band keeps its axes and metadata but no images).
     """
     # Window + polarizations come from the local skeleton via the existing readers.
     slc = SLC(hdf5file=str(skeleton_path))
@@ -606,6 +608,9 @@ def crop_streamed(
     if polarizations:
         # Stream only the polarization images the runconfig will process.
         keep = {freq: [pol for pol in pols if pol in polarizations] for freq, pols in keep.items()}
+    if frequency:
+        # Stream no images of the band the runconfig will not process.
+        keep = {freq: pols if freq == f'frequency{frequency}' else [] for freq, pols in keep.items()}
     with open_remote_rslc(scene_name) as remote:
         crop_rslc_from_handle(remote, out_path, window, keep)
     return out_path

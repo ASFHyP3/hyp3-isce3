@@ -1,7 +1,9 @@
 """Make a GCOV from a NISAR RSLC with the isce3 GCOV workflow."""
 
 import argparse
+import contextlib
 import logging
+import zipfile
 from pathlib import Path
 
 import earthaccess
@@ -14,7 +16,7 @@ from nisar.workflows.gcov_runconfig import GCOVRunConfig
 
 from hyp3_isce3.cli import nullable_list, parse_subset
 from hyp3_isce3.crop_rslc import crop_streamed, geocode_subset_box, get_epsg_code, stream_skeleton
-from hyp3_isce3.gcov.inputs import widen_exception_masks
+from hyp3_isce3.gcov.inputs import get_zipped_rslc, widen_exception_masks
 from hyp3_isce3.gcov.runconfig import get_config, get_gcov_template
 from hyp3_isce3.inputs import get_orbit, get_rslc, get_tec, mosaic_tiles
 from hyp3_isce3.names import decode_name
@@ -32,7 +34,7 @@ def stage_inputs(
     """Download (or stream and crop) the RSLC and its ancillaries, and write the isce3 runconfig.
 
     Args:
-        scene: Name of the RSLC, or the path or S3 URI of one of our own.
+        scene: Name of the RSLC, or the path or S3 URI of one of our own (an h5, or a focus product zip).
         frequency: Frequency band to process - can be 'A' or 'B'.
         polarizations: List of polarizations to process.
         subset: Optional WGS84 bounding box [lon_min, lat_min, lon_max, lat_max] to subset the output GCOV.
@@ -40,6 +42,9 @@ def stage_inputs(
     Returns:
         yaml_path: Path of the isce3 runconfig.
     """
+    if scene.endswith('.zip'):
+        # A zip cannot be streamed, so copy and unpack it; from here it is a local RSLC.
+        scene = get_zipped_rslc(scene)
     if subset:
         # Stream a metadata-only skeleton instead of the full RSLC; it stands in for the
         # product in every pre-crop step, and the image window is streamed by crop_streamed.
@@ -57,11 +62,14 @@ def stage_inputs(
     rslc = decode_name(rslc_path, 'RSLC')
     # Production leaves the frequency list blank, so isce3 processes every frequency and polarization the RSLC
     # holds (modes differ: 0005 has no frequency A, 0500 no frequency B). Fill it only to limit the run.
+    rslc_frequencies = list(SLC(hdf5file=rslc_path).frequencies)
     frequencies = None
     if frequency:
+        if frequency not in rslc_frequencies:
+            raise ValueError(f'{granule_name} has no frequency {frequency}; it holds {rslc_frequencies}')
         frequencies = [frequency]
     elif polarizations:
-        frequencies = list(SLC(hdf5file=rslc_path).frequencies)
+        frequencies = rslc_frequencies
 
     try:
         tec_path = get_tec(granule_name)
@@ -78,10 +86,18 @@ def stage_inputs(
     subset_utm = None
     if subset:
         subset_utm = geocode_subset_box(subset, epsg_code, runconfig)
-        # Stream the RSLC's AOI window into a cropped <scene>.h5; only the overlapping chunks of the processed
-        # polarizations are pulled. Looks of 1: a GCOV has no radar-domain multilook grid for the crop to align to.
+        # Stream only the AOI window of the processed frequency and polarizations into a cropped <scene>.h5.
+        # Looks of 1: a GCOV has no radar-domain multilook grid for the crop to align to.
         rslc_path = crop_streamed(
-            scene, rslc_path, subset, dem_path, az_looks=1, rg_looks=1, rg_looks_b=1, polarizations=polarizations
+            scene,
+            rslc_path,
+            subset,
+            dem_path,
+            az_looks=1,
+            rg_looks=1,
+            rg_looks_b=1,
+            polarizations=polarizations,
+            frequency=frequency,
         )
 
     widen_exception_masks(rslc_path)
@@ -99,14 +115,14 @@ def stage_inputs(
     )
 
 
-def run_gcov(yaml_path: Path) -> str:
-    """Run the isce3 GCOV workflow on a runconfig and name the product by its granule ID.
+def run_gcov(yaml_path: Path) -> Path:
+    """Run the isce3 GCOV workflow on a runconfig and zip the product, named by its granule ID.
 
     Args:
         yaml_path: Path of the isce3 runconfig (from :func:`stage_inputs`).
 
     Returns:
-        h5file: Path of the GCOV h5file; its runconfig is renamed to sit beside it.
+        zip_path: Path of the zip holding the GCOV h5 file and its runconfig; both also sit beside it.
     """
     scratch_path = Path('scratch/')
     scratch_path.mkdir(parents=True, exist_ok=True)
@@ -129,7 +145,10 @@ def run_gcov(yaml_path: Path) -> str:
     output = output.rename(f'{granule_id}.h5')
     yaml_path = yaml_path.rename(f'{granule_id}.rc.yaml')
 
-    return f'{granule_id}.h5'
+    with zipfile.ZipFile(f'{granule_id}.zip', 'w', zipfile.ZIP_DEFLATED) as zip_ref:
+        zip_ref.write(str(output))
+        zip_ref.write(str(yaml_path))
+    return Path(f'{granule_id}.zip')
 
 
 def process_gcov(
@@ -137,35 +156,44 @@ def process_gcov(
     frequency: str | None = None,
     polarizations: list[str] | None = None,
     subset: list[float] | None = None,
-) -> str:
-    """Create a GCOV product from an RSLC using ISCE3.
+) -> Path:
+    """Create a GCOV product from an RSLC using ISCE3, in a run folder named for the RSLC.
 
     Args:
-        scene: Name of the RSLC, or the path or S3 URI of one of our own.
+        scene: Name of the RSLC, or the path or S3 URI of one of our own (an h5, or a focus product zip).
         frequency: Frequency band to process - can be 'A' or 'B'.
         polarizations: List of polarizations to process.
         subset: Optional WGS84 bounding box [lon_min, lat_min, lon_max, lat_max] to subset the output GCOV.
 
     Returns:
-        h5file: Path of the GCOV h5file.
+        zip_path: Absolute path of the zip holding the GCOV h5 file and its runconfig.
     """
     earthaccess.login()
-    yaml_path = stage_inputs(scene, frequency, polarizations, subset)
-    return run_gcov(yaml_path)
+    if Path(scene).is_file():
+        # The run moves into its own folder, so a relative path to a local RSLC would stop pointing at it.
+        scene = str(Path(scene).resolve())
+    run_dir = Path(Path(scene).stem).resolve()
+    run_dir.mkdir(exist_ok=True)
+    with contextlib.chdir(run_dir):
+        yaml_path = stage_inputs(scene, frequency, polarizations, subset)
+        zip_path = run_gcov(yaml_path)
+    return run_dir / zip_path
 
 
 def main() -> None:
     """Entrypoint for the RSLC to GCOV workflow (++process gcov)."""
     parser = argparse.ArgumentParser()
-    parser.add_argument('granule', help='NISAR RSLC granule name, or the path or S3 URI of an RSLC')
+    parser.add_argument(
+        'granule',
+        help='NISAR RSLC granule name, or the path or S3 URI of an RSLC (an h5, or a focus product zip)',
+    )
     parser.add_argument('--bucket', help='AWS S3 bucket HyP3 for upload the final product(s)')
     parser.add_argument('--bucket-prefix', default='', help='Add a bucket prefix to product(s)')
     parser.add_argument(
         '--frequency',
-        type=str,
+        choices=['A', 'B'],
         help='Only process this frequency, "A" for the main band and "B" for the 5 MHz side band; '
-        'default every frequency the RSLC holds',
-        default=None,
+        'default every frequency the RSLC holds. With --subset only that frequency is streamed',
     )
     parser.add_argument(
         '--polarizations',
@@ -181,9 +209,12 @@ def main() -> None:
     )
 
     args = parser.parse_args()
-    args.subset = parse_subset(args.subset)
+    try:
+        args.subset = parse_subset(args.subset)
+    except ValueError as error:
+        parser.error(str(error))
 
     product_file = process_gcov(args.granule, args.frequency, args.polarizations, args.subset)
 
     if args.bucket:
-        upload_file_to_s3(Path(product_file), args.bucket, args.bucket_prefix)
+        upload_file_to_s3(product_file, args.bucket, args.bucket_prefix)
