@@ -544,7 +544,9 @@ def open_remote_rslc(scene_name: str) -> h5py.File:
     # earthaccess.open() handles auth + the S3/HTTPS redirect and block-caches reads.
     if scene_name.startswith('s3'):
         fs = s3fs.S3FileSystem(anon=False)
-        fileobj = fs.open(scene_name, mode='rb', block_size=8 * 1024 * 1024)
+        # A block cache, as earthaccess uses: HDF5 reads jump around the file, and s3fs's default readahead
+        # cache keeps one window, so each jump would fetch a whole block again.
+        fileobj = fs.open(scene_name, mode='rb', block_size=8 * 1024 * 1024, cache_type='background')
     else:
         fileobj = earthaccess.open([find_rslc(scene_name)])[0]
     return h5py.File(fileobj, 'r', driver='fileobj')
