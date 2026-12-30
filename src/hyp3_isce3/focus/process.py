@@ -84,12 +84,7 @@ def write_runconfig(runconfig: dict, l0b_paths: list[str], ancillaries: dict, de
     return yaml_file
 
 
-def stage_inputs(
-    l0b_name: str,
-    frame: int,
-    gpu: bool = True,
-    output_type: str | None = None,
-) -> tuple[Path, dict, list[earthaccess.DataGranule]]:
+def stage_inputs(l0b_name: str, frame: int, gpu: bool = True) -> tuple[Path, dict, list[earthaccess.DataGranule]]:
     """Download the inputs of a focus and write its runconfig, all in the current directory.
 
     The L0Bs are not downloaded whole: a skeleton of each (everything but the signal arrays) is streamed,
@@ -103,7 +98,6 @@ def stage_inputs(
         l0b_name: Name of the L0B granule.
         frame: Frame number to focus.
         gpu: Focus on the GPU; False uses isce3's much slower CPU path.
-        output_type: Data type of the focused image.
 
     Returns:
         yaml_path: Path of the runconfig naming the staged inputs.
@@ -115,9 +109,6 @@ def stage_inputs(
     production = production_inputs(l0b_name, frame)
     runconfig, ancillaries, l0b_granules = production or fallback_inputs(l0b_name, frame)
     groups = runconfig['runconfig']['groups']
-
-    if output_type:
-        groups['output'] = {'data_type': output_type}
 
     # Stream a skeleton (everything but the signal arrays) of each L0B. They are the L0Bs for every step,
     # and the pulses are streamed into them once the output grid is known.
@@ -233,7 +224,6 @@ def process_focus(
     polarizations: list[str] | None = None,
     subset: list[float] | None = None,
     gpu: bool = True,
-    output_type: str | None = None,
 ) -> Path:
     """Focus one frame of an L0B into an RSLC.
 
@@ -247,7 +237,6 @@ def process_focus(
         subset: Only focus this WGS84 bounding box [LON_MIN, LAT_MIN, LON_MAX, LAT_MAX]; None focuses the
             whole frame. Either way only the pulses the output needs are streamed.
         gpu: Focus on the GPU; False uses isce3's much slower CPU path.
-        output_type: Data type of the focused image.
 
     Returns:
         zip_path: Absolute path of the zip holding the RSLC h5 file and its runconfig.
@@ -255,7 +244,7 @@ def process_focus(
     run_dir = Path(f'{l0b_name}_F{frame:03d}').resolve()
     run_dir.mkdir(exist_ok=True)
     with contextlib.chdir(run_dir):
-        yaml_path, runconfig, l0b_granules = stage_inputs(l0b_name, frame, gpu, output_type)
+        yaml_path, runconfig, l0b_granules = stage_inputs(l0b_name, frame, gpu)
         reads = stream_pulses(yaml_path, runconfig, l0b_granules, l0b_name, frame, polarizations, subset)
         output = run_focus(yaml_path, polarizations, reads)
 
@@ -291,12 +280,6 @@ def main() -> None:
         'On quad-pol L0Bs, also pass --polarizations with a single transmit (e.g. HH HV)',
     )
     parser.add_argument(
-        '--output-type',
-        choices=['complex32', 'complex64', 'complex64_zero_mantissa'],
-        help='The datatype of the output product.',
-        default=None,
-    )
-    parser.add_argument(
         '--gpu',
         type=string_is_true,
         default=True,
@@ -308,7 +291,7 @@ def main() -> None:
     except ValueError as error:
         parser.error(str(error))
 
-    product_file = process_focus(args.granule, args.frame, args.polarizations, args.subset, args.gpu, args.output_type)
+    product_file = process_focus(args.granule, args.frame, args.polarizations, args.subset, args.gpu)
 
     if args.bucket:
         upload_file_to_s3(product_file, args.bucket, args.bucket_prefix)
