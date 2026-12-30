@@ -558,6 +558,18 @@ def test_geocode_subset_box():
     assert ymin <= rymin and ymax >= rymax
 
 
+def test_geocode_subset_box_snaps_to_coarsest_frequency():
+    # A GCOV template posts frequency A finer than B (10 m and 80 m here, from a production 40 MHz GCOV).
+    rc = _geocode_template(epsg=32615, ax=312480.0, ay=4883040.0, posting=10)
+    rc['runconfig']['groups']['processing']['geocode']['output_posting']['B'] = {'x_posting': 80, 'y_posting': 80}
+    xmin, ymin, xmax, ymax = geocode_subset_box([-93.60, 42.00, -93.40, 42.15], 32615, rc)
+    # Every corner is on the 80 m lattice, so both frequencies share the full-frame grid.
+    assert (xmin - 312480.0) % 80 == 0
+    assert (xmax - 312480.0) % 80 == 0
+    assert (ymin - 4883040.0) % 80 == 0
+    assert (ymax - 4883040.0) % 80 == 0
+
+
 def test_geocode_subset_box_epsg_mismatch():
     rc = _geocode_template(epsg=32636)  # template projection != requested EPSG below
     aoi = [40.55, 13.46, 40.78, 13.65]

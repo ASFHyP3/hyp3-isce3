@@ -1,4 +1,4 @@
-"""Slow end-to-end GUNW and focus runs, skipped unless asked for with pytest -m asf, stored or weekly."""
+"""Slow end-to-end GUNW, focus and GCOV runs, skipped unless asked for with pytest -m asf, stored or weekly."""
 
 import os
 import random
@@ -20,6 +20,7 @@ import pytest
 import yaml
 
 from hyp3_isce3.focus import process as focus_process
+from hyp3_isce3.gcov import process as gcov_process
 from hyp3_isce3.gunw import process
 from hyp3_isce3.names import decode_name
 from hyp3_isce3.search import search_nisar
@@ -34,6 +35,9 @@ ERTA_ALE_SUBSET = [40.55, 13.46, 40.78, 13.65]
 CERRO_PRIETO_L0B = 'NISAR_L0_PR_RRSD_004_085_D_156S_20251104T023255_20251104T023345_P05023_F_J_001'
 CERRO_PRIETO_FRAME = 72
 CERRO_PRIETO_SUBSET = [-115.23, 32.40, -115.22, 32.41]
+# Row crops in Story County, Iowa at full canopy (13 August), where fields stand apart in HH and HV.
+STORY_COUNTY = 'NISAR_L1_PR_RSLC_028_004_A_023_4005_DHDH_A_20260813T111408_20260813T111441_P05023_N_F_J_001'
+STORY_COUNTY_SUBSET = [-93.60, 42.00, -93.40, 42.15]
 # Focus on the GPU when this isce3 build has one, else on the CPU.
 GPU = hasattr(isce3, 'cuda')
 # Where the stored inputs and the saved product live: <bucket>/<prefix>.
@@ -196,6 +200,41 @@ def test_focus_cerro_prieto_from_asf(tmp_path, monkeypatch):
     check_rslc(zip_path, 'HH')
 
 
+def check_gcov(gcov_path: Path) -> None:
+    """Check the product has its runconfig beside it, its metadata groups, and usable backscatter in every layer."""
+    assert gcov_path.with_suffix('.rc.yaml').exists()
+    # isce3 fills the name's {...} tokens; one left over means the name pattern has a token isce3 does not know.
+    assert '{' not in gcov_path.name, gcov_path.name
+    with h5py.File(gcov_path) as gcov:
+        product = gcov['science/LSAR/GCOV']
+        # isce3's own GCOV workflow fills these groups; without them the product is only its images.
+        for group in ('processingInformation', 'sourceData', 'calibrationInformation', 'orbit'):
+            assert group in product['metadata'], group
+        frequencies = [name for name in product['grids'] if name.startswith('frequency')]
+        assert frequencies
+        for frequency in frequencies:
+            grid = product['grids'][frequency]
+            for layer in ('numberOfLooks', 'mask'):
+                assert layer in grid, layer
+            # The diagonal terms (HHHH, HVHV, ...) are backscatter; off-diagonal terms are complex.
+            terms = [term.decode() for term in grid['listOfCovarianceTerms'][()]]
+            backscatter_terms = [term for term in terms if term[:2] == term[2:]]
+            assert backscatter_terms
+            for term in backscatter_terms:
+                backscatter = grid[term][()]
+                backscatter = backscatter[np.isfinite(backscatter)]
+                assert backscatter.size and backscatter.min() >= 0, term
+
+
+@pytest.mark.asf
+def test_gcov_story_county_from_asf(tmp_path, monkeypatch):
+    # One summer scene over Iowa cropland with everything streamed or downloaded from ASF; needs an Earthdata login.
+    monkeypatch.chdir(tmp_path)
+    with skip_if_asf_down():
+        gcov_name = gcov_process.process_gcov(STORY_COUNTY, subset=STORY_COUNTY_SUBSET)
+    check_gcov(tmp_path / gcov_name)
+
+
 def random_recent_rslc(rng: random.Random, box_degrees: float) -> tuple[dict, list[float]]:
     """Pick a random RSLC from 2 to 12 weeks back: its granule, and a box of that size at the middle of its frame."""
     for _ in range(10):
@@ -285,3 +324,17 @@ def test_focus_random_recent_l0b(tmp_path, monkeypatch):
     with skip_if_asf_down():
         zip_path = focus_process.process_focus(holding[0], int(name['frame']), [polarization], subset, GPU)
     check_rslc(zip_path, polarization)
+
+
+@pytest.mark.weekly
+def test_gcov_random_recent_rslc(tmp_path, monkeypatch):
+    # A random recent RSLC from ASF, of any mode, checked only for a well formed product.
+    rng = seeded_random()
+    earthaccess.login()
+    rslc, subset = random_recent_rslc(rng, 0.1)
+    scene = rslc['umm']['GranuleUR']
+    print(f'scene: {scene} subset: {subset}')
+    monkeypatch.chdir(tmp_path)
+    with skip_if_asf_down():
+        gcov_name = gcov_process.process_gcov(scene, subset=subset)
+    check_gcov(tmp_path / gcov_name)
