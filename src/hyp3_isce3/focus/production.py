@@ -12,7 +12,7 @@ import earthaccess
 import yaml
 
 from hyp3_isce3.names import decode_name, without_counter
-from hyp3_isce3.search import find_l0b, find_newest_l0b_reissue, search_cmr, search_nisar
+from hyp3_isce3.search import find_l0b, find_newest_l0b_reissue, search_asf, search_cmr, search_nisar
 
 
 log = logging.getLogger(__name__)
@@ -52,7 +52,7 @@ def find_production_runconfig(l0b_name: str, frame: int) -> dict | None:
     found = None
     for granule in results:
         rslc_name = granule['umm']['GranuleUR']
-        yaml_url = asf.granule_search(rslc_name).find_urls(pattern=r'\.rc\.yaml')[0]
+        yaml_url = search_asf(rslc_name).find_urls(pattern=r'\.rc\.yaml')[0]
         template = Path('temp.yaml')
         # asf_search skips the download if the file exists, so clear any leftover from a crashed run.
         template.unlink(missing_ok=True)

@@ -3,6 +3,7 @@
 import logging
 from typing import Any
 
+import asf_search as asf
 import backoff
 import earthaccess
 
@@ -37,6 +38,13 @@ def nisar_short_names(level: str, product: str) -> list[str]:
 def search_cmr(**query: Any) -> list[earthaccess.DataGranule]:  # noqa: ANN401
     """Search CMR, waiting and trying again when it fails (earthaccess raises RuntimeError, e.g. when CMR is busy)."""
     return earthaccess.search_data(**query)
+
+
+# asf_search only tries server errors again itself, not a search refused because CMR is busy.
+@backoff.on_exception(backoff.expo, asf.ASFSearchError, factor=10, max_time=300, jitter=None)
+def search_asf(granule_name: str) -> asf.ASFSearchResults:
+    """Find a granule with asf_search, whose results give its file URLs, trying again as :func:`search_cmr` does."""
+    return asf.granule_search(granule_name)
 
 
 def search_nisar(level: str, product: str, **query: str) -> list[earthaccess.DataGranule]:

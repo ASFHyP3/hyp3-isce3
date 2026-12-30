@@ -73,18 +73,23 @@ def test_find_newest_l0b_reissue(monkeypatch):
 SEGMENT = 'NISAR_L0_PR_RRSD_030_019_A_{}_20260907T{}_20260907T{}_P05023_F_J_{}'
 
 
-def test_search_cmr_tries_again_when_cmr_is_busy(monkeypatch):
+@pytest.mark.parametrize(
+    ('library', 'function', 'error', 'run'),
+    [
+        (search.earthaccess, 'search_data', RuntimeError, lambda: search.search_cmr(short_name='NISAR_DEM')),
+        (search.asf, 'granule_search', search.asf.ASFSearch4xxError, lambda: search.search_asf('NISAR_L2_PR_GUNW_a')),
+    ],
+)
+def test_searches_try_again_when_cmr_is_busy(monkeypatch, library, function, error, run):
     waits: list[float] = []
-    granules: list = ['granule']
     monkeypatch.setattr('time.sleep', waits.append)
-    replies = iter([RuntimeError('high request volume'), RuntimeError('high request volume'), granules])
+    failures = [error('high request volume'), error('high request volume')]
 
-    def search_data(**query):
-        reply = next(replies)
-        if isinstance(reply, RuntimeError):
-            raise reply
-        return reply
+    def busy_twice(*args, **kwargs):
+        if failures:
+            raise failures.pop()
+        return ['granule']
 
-    monkeypatch.setattr(search.earthaccess, 'search_data', search_data)
-    assert search.search_cmr(short_name='NISAR_DEM') == granules
+    monkeypatch.setattr(library, function, busy_twice)
+    assert run() == ['granule']
     assert [round(wait) for wait in waits] == [10, 20]

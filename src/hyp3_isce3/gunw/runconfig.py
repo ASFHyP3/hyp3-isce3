@@ -9,7 +9,7 @@ import yaml
 
 import hyp3_isce3
 from hyp3_isce3.names import decode_name
-from hyp3_isce3.search import search_nisar
+from hyp3_isce3.search import search_asf, search_nisar
 
 
 asf.constants.INTERNAL.CMR_TIMEOUT = 90
@@ -184,7 +184,7 @@ def get_gunw_template(frame: str, bandwidth_mhz: int) -> dict:
     production = ''
     if gunws:
         # Download the runconfig of a GUNW of this bandwidth, or else of any GUNW on the frame.
-        res = asf.granule_search((same_bandwidth or gunws)[0])
+        res = search_asf((same_bandwidth or gunws)[0])
         yaml_url = res.find_urls(pattern=r'.yaml')[0]
         tmp_yaml = Path('temp.yaml')
         # asf_search skips the download if the file exists, so clear any leftover from a failed run.

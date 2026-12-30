@@ -8,7 +8,7 @@ import yaml
 
 import hyp3_isce3
 from hyp3_isce3.names import decode_name
-from hyp3_isce3.search import search_nisar
+from hyp3_isce3.search import search_asf, search_nisar
 
 
 log = logging.getLogger(__name__)
@@ -155,7 +155,7 @@ def get_gcov_template(frame: str, bandwidth_mhz: int) -> dict:
         fallback = Path(hyp3_isce3.__file__).parent / 'schemas' / f'gcov_{bandwidth_mhz or 5:02d}MHz.yaml'
         log.warning(f'No production {bandwidth_mhz} MHz GCOV found for frame {frame}; using {fallback.name}.')
         return yaml.safe_load(fallback.read_text())
-    res = asf.granule_search(same_bandwidth[0])
+    res = search_asf(same_bandwidth[0])
     yaml_url = res.find_urls(pattern=r'.yaml')[0]
     tmp_yaml = Path('temp.yaml')
     # asf_search skips the download if the file exists, so clear any leftover from a failed run.
