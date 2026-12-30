@@ -91,9 +91,8 @@ def get_config(
     # A subset covers only part of the frame, so mark it partial ('P') per the NISAR naming convention.
     if subset_utm:
         coverage = 'P'
-    # Keep the template's CRID: production stamps a product with the release that made it, not its RSLC's,
-    # and the template's release is the one whose settings this run uses. Fall back to the RSLC's release
-    # if the template carries no CRID.
+    # Keep the template's CRID, as production names a product by the release that made it, not its RSLC's.
+    # Fall back to the RSLC's release if the template carries no CRID.
     executable['composite_release_id'] = executable.get('composite_release_id') or crid
     executable['partial_granule_id'] = (
         f'NISAR_L2_OD_GCOV_{rslc["cycle"]}_{rslc["track"]}_'
@@ -117,9 +116,8 @@ def get_config(
         # the DEM's lat/lon EPSG; use the scene's UTM zone (isce3 copies it to radar_grid_cubes).
         geocode['output_epsg'] = output_epsg
     if geocode.get('x_snap') is None:
-        # Production grids sit on multiples of the coarsest posting (80 m). The fallback runconfig has no
-        # frame grid for the subset box to snap to, so have isce3 snap the grid to those multiples itself.
-        # On a production template the corners are already there and this changes nothing.
+        # Production grids sit on multiples of the coarsest posting (80 m); have isce3 snap to them.
+        # A fallback runconfig has no frame grid for the subset box to snap to.
         postings = geocode['output_posting'].values()
         geocode['x_snap'] = max(posting['x_posting'] for posting in postings)
         geocode['y_snap'] = max(posting['y_posting'] for posting in postings)

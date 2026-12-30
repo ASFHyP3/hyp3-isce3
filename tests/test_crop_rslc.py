@@ -648,6 +648,10 @@ def test_crop_streamed_names_a_local_crop_by_its_file_stem(tmp_path, monkeypatch
     # It is read from the local file, and holds only the polarizations asked for.
     assert written == {'src': str(source), 'keep': {'frequencyA': ['HH'], 'frequencyB': ['HH']}}
 
+    # Limited to one frequency, the other band keeps no images.
+    crop_mod.crop_streamed(str(source), str(source), [0, 0, 1, 1], 'dem.tif', az_looks=1, rg_looks=1, frequency='B')
+    assert written['keep'] == {'frequencyA': [], 'frequencyB': ['HH']}
+
 
 @pytest.mark.parametrize(
     'lon,lat,epsg',

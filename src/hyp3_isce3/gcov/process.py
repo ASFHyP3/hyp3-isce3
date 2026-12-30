@@ -57,11 +57,14 @@ def stage_inputs(
     rslc = decode_name(rslc_path, 'RSLC')
     # Production leaves the frequency list blank, so isce3 processes every frequency and polarization the RSLC
     # holds (modes differ: 0005 has no frequency A, 0500 no frequency B). Fill it only to limit the run.
+    rslc_frequencies = list(SLC(hdf5file=rslc_path).frequencies)
     frequencies = None
     if frequency:
+        if frequency not in rslc_frequencies:
+            raise ValueError(f'{granule_name} has no frequency {frequency}; it holds {rslc_frequencies}')
         frequencies = [frequency]
     elif polarizations:
-        frequencies = list(SLC(hdf5file=rslc_path).frequencies)
+        frequencies = rslc_frequencies
 
     try:
         tec_path = get_tec(granule_name)
@@ -78,10 +81,18 @@ def stage_inputs(
     subset_utm = None
     if subset:
         subset_utm = geocode_subset_box(subset, epsg_code, runconfig)
-        # Stream the RSLC's AOI window into a cropped <scene>.h5; only the overlapping chunks of the processed
-        # polarizations are pulled. Looks of 1: a GCOV has no radar-domain multilook grid for the crop to align to.
+        # Stream only the AOI window of the processed frequency and polarizations into a cropped <scene>.h5.
+        # Looks of 1: a GCOV has no radar-domain multilook grid for the crop to align to.
         rslc_path = crop_streamed(
-            scene, rslc_path, subset, dem_path, az_looks=1, rg_looks=1, rg_looks_b=1, polarizations=polarizations
+            scene,
+            rslc_path,
+            subset,
+            dem_path,
+            az_looks=1,
+            rg_looks=1,
+            rg_looks_b=1,
+            polarizations=polarizations,
+            frequency=frequency,
         )
 
     widen_exception_masks(rslc_path)
@@ -167,10 +178,9 @@ def main() -> None:
     parser.add_argument('--bucket-prefix', default='', help='Add a bucket prefix to product(s)')
     parser.add_argument(
         '--frequency',
-        type=str,
+        choices=['A', 'B'],
         help='Only process this frequency, "A" for the main band and "B" for the 5 MHz side band; '
-        'default every frequency the RSLC holds',
-        default=None,
+        'default every frequency the RSLC holds. With --subset only that frequency is streamed',
     )
     parser.add_argument(
         '--polarizations',
