@@ -9,6 +9,7 @@ from pathlib import Path
 import earthaccess
 import h5py
 from hyp3lib.aws import upload_file_to_s3
+from hyp3lib.util import string_is_true
 from nisar.products.readers import SLC
 from nisar.products.writers.GcovWriter import GcovWriter
 from nisar.workflows import gcov as gcov_workflow
@@ -204,9 +205,9 @@ def main() -> None:
     )
     parser.add_argument(
         '--output-h5-only',
-        type=bool,
+        type=string_is_true,
         help='Whether to output a zip containing the h5 and runconfig, or the h5 only.',
-        default=False,
+        default='false',
     )
 
     args = parse_arguments(parser)
