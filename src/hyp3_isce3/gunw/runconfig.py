@@ -122,8 +122,9 @@ def get_config(
     # A subset covers only part of the frame, so mark it partial ('P') per the NISAR naming convention.
     if subset_utm:
         coverage = 'P'
-    # Fall back to the reference RSLC's release if the template carries no CRID.
-    executable['composite_release_id'] = executable.get('composite_release_id') or crid
+    # The product is made from these RSLCs, so it carries the reference RSLC's release, not the template's
+    # (the template can come from another cycle and release).
+    executable['composite_release_id'] = crid
     # isce3 names the mode after the narrower frequency A bandwidth, but has no code for 5 MHz and
     # writes 'nan', so name that one here in the same pattern (e.g. 4000 for 40 MHz, 0500 for 5 MHz).
     mode = '0500' if 5 in (reference['bandwidth_mhz'], secondary['bandwidth_mhz']) else '{MODE}'
@@ -177,7 +178,7 @@ def get_gunw_template(frame: str, bandwidth_mhz: int) -> dict:
     except ValueError:
         results = []
     # The frame's GUNWs, newest release first, and those of this bandwidth.
-    gunws = [result.data_links()[0].split('/')[-2] for result in results]
+    gunws = [result['umm']['GranuleUR'] for result in results]
     same_bandwidth = [gunw for gunw in gunws if decode_name(gunw, 'GUNW')['bandwidth_mhz'] == bandwidth_mhz]
 
     production = ''
