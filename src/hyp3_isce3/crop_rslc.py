@@ -559,7 +559,8 @@ def stream_skeleton(scene_name: str) -> Path:
     if Path(scene_name).is_file():
         return Path(scene_name)
     with open_remote_rslc(scene_name) as remote:
-        return write_skeleton(remote, f'{scene_name}_skeleton.h5')
+        # The stem turns an S3 URI into the granule name; a granule name is its own stem.
+        return write_skeleton(remote, f'{Path(scene_name).stem}_skeleton.h5')
 
 
 def crop_streamed(
@@ -593,7 +594,7 @@ def crop_streamed(
 
     # Named as the granule itself: isce3 records the input file's name as the GUNW's
     # l1*SlcGranules metadata, which should list the true RSLC granule.
-    out_path = f'{Path(scene_name).stem if Path(scene_name).is_file() else scene_name}.h5'
+    out_path = f'{Path(scene_name).stem}.h5'
     keep = get_polarizations(slc)
     if polarizations:
         # Stream only the polarization images the runconfig will process.

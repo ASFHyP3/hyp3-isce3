@@ -27,30 +27,26 @@ def process_gcov(
     frequency: str | None = None,
     polarizations: list[str] | None = None,
     subset: list[float] | None = None,
-    s3_uri: str | None = None,
 ) -> str:
     """Create a GCOV product from an RSLC using ISCE3.
 
     Args:
-        scene: Name of the reference scene or s3 URI for scene.
+        scene: Name of the RSLC, or the path or S3 URI of one of our own.
         polarizations: List of polarizations to process.
         frequency: Frequency band to process - can be 'A' or 'B'.
         subset: Optional WGS84 bounding box [lon_min, lat_min, lon_max, lat_max] to subset the output GCOV.
-        s3_uri: Optional S3 URI to download input RSLC from.
 
     Returns:
         h5file: Path of the GCOV h5file.
     """
     earthaccess.login()
 
-    download_path = s3_uri if s3_uri else scene
-
     if subset:
         # Stream a metadata-only skeleton instead of the full RSLC; it stands in for the
         # product in every pre-crop step, and the image window is streamed by crop_streamed.
-        rslc_path = str(stream_skeleton(download_path))
+        rslc_path = str(stream_skeleton(scene))
     else:
-        rslc_path = get_rslc(download_path)
+        rslc_path = get_rslc(scene)
 
     granule_name = Path(rslc_path).stem
 
@@ -158,12 +154,7 @@ def main() -> None:
     else:
         scene = args.granule
 
-    s3_uri = None
-    if scene.startswith('s3'):
-        s3_uri = scene
-        scene = Path(s3_uri).name
-
-    product_file = process_gcov(scene, args.frequency, args.polarizations, args.subset, s3_uri=s3_uri)
+    product_file = process_gcov(scene, args.frequency, args.polarizations, args.subset)
 
     if args.bucket:
         upload_file_to_s3(Path(product_file), args.bucket, args.bucket_prefix)
