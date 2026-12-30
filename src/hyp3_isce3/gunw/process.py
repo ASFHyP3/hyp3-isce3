@@ -116,6 +116,7 @@ def process_isce3(
     secondary_scene: str,
     subset: list[float] | None = None,
     runconfig_overrides: dict[str, object] | None = None,
+    gpu: bool = False,
 ) -> Path:
     """Run the isce3 InSAR workflow to produce a GUNW for a pair of RSLCs.
 
@@ -127,6 +128,7 @@ def process_isce3(
         secondary_scene: Name of the other input scene.
         subset: Optional WGS84 bounding box [lon_min, lat_min, lon_max, lat_max] to subset the output GUNW.
         runconfig_overrides: Runconfig settings to change, from :func:`parse_runconfig_overrides`.
+        gpu: Run the steps isce3 has GPU code for on the GPU; needs isce3's CUDA build.
 
     Returns:
         zip_path: Absolute path of the zip holding the GUNW h5 file and its runconfig.
@@ -139,7 +141,7 @@ def process_isce3(
     run_dir = Path(product_id).resolve()
     run_dir.mkdir(exist_ok=True)
     with contextlib.chdir(run_dir):
-        yaml_path = stage_pair(reference_scene, secondary_scene, subset, runconfig_overrides)
+        yaml_path = stage_pair(reference_scene, secondary_scene, subset, runconfig_overrides, gpu)
         gunw_path = run_insar(yaml_path)
         # Name the product by the granule ID isce3 wrote into it, which follows the NISAR GUNW
         # filename convention: isce3 derives the GUNW mode and polarization codes from the RSLCs'
@@ -169,6 +171,7 @@ def stage_pair(
     secondary_scene: str,
     subset: list[float] | None,
     runconfig_overrides: dict[str, object] | None = None,
+    gpu: bool = False,
 ) -> Path:
     """Download and crop the inputs of a pair and write its runconfig, all in the current directory.
 
@@ -177,6 +180,7 @@ def stage_pair(
         secondary_scene: Name of the secondary (later) scene.
         subset: Optional WGS84 bounding box [lon_min, lat_min, lon_max, lat_max] to subset the output GUNW.
         runconfig_overrides: Runconfig settings to change, from :func:`parse_runconfig_overrides`.
+        gpu: Run the steps isce3 has GPU code for on the GPU; needs isce3's CUDA build.
 
     Returns:
         yaml_path: Path of the runconfig naming the staged inputs.
@@ -214,6 +218,7 @@ def stage_pair(
         epsg_code = get_epsg_code(reference_path)
         dem_path = mosaic_tiles('NISAR_DEM', reference_path, subset, 'dem.tif')
         runconfig = template_job.result()
+        runconfig['runconfig']['groups'].setdefault('worker', {}).update({'gpu_enabled': gpu, 'gpu_id': 0})
         # Point the template at a polarization and ionosphere method this pair can supply.
         reference_pols = get_polarizations(SLC(hdf5file=reference_path))
         secondary_pols = get_polarizations(SLC(hdf5file=secondary_path))

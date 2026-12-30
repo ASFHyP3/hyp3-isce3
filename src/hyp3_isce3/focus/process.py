@@ -261,7 +261,7 @@ def process_focus(
 def main() -> None:
     """Entrypoint for the L0B focus workflow (++process focus_l0b)."""
     args = parse_focus_arguments()
-    product_file = process_focus(args.granule, args.frame, args.polarizations, args.subset, args.gpu)
+    product_file = process_focus(args.granules[0], args.frame, args.polarizations, args.subset, args.gpu)
 
     if args.bucket:
         upload_file_to_s3(product_file, args.bucket, args.bucket_prefix)
