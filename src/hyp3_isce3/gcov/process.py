@@ -73,7 +73,7 @@ def process_gcov(
     dem_path = mosaic_tiles('NISAR_DEM', rslc_path, subset, 'dem.tif')
 
     rslc = decode_name(rslc_path, 'RSLC')
-    runconfig = get_gcov_template(f'{rslc["track"]}_{rslc["direction"]}_{rslc["frame"]}')
+    runconfig = get_gcov_template(f'{rslc["track"]}_{rslc["direction"]}_{rslc["frame"]}', rslc['bandwidth_mhz'])
 
     # Crop the RSLCs to the AOI before processing so the radar-domain steps run on a
     # small patch; the crop floors its origin to the multilook looks (see crop_rslc).

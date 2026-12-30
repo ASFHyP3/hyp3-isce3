@@ -123,11 +123,16 @@ def get_config(
     return yaml_file
 
 
-def get_gcov_template(frame: str) -> dict:
-    """Read the production GCOV runconfig for a frame, or the shipped fallback when there is none.
+def get_gcov_template(frame: str, bandwidth_mhz: int) -> dict:
+    """Read a production GCOV runconfig for a frame and bandwidth, or the shipped fallback when there is none.
+
+    Production GCOV settings differ by the frequency A bandwidth (the frequency A posting is 10 m at 40 MHz,
+    20 m at 20 and 77 MHz, and 80 m with no frequency A), and one frame can hold GCOVs of several bandwidths.
+    So only a GCOV of the RSLC's own bandwidth is used as the template.
 
     Args:
         frame: track_direction_frame of the frame, e.g. '085_D_069'.
+        bandwidth_mhz: Frequency A bandwidth of the RSLC in MHz, e.g. 40 (0 = no frequency A).
 
     Returns:
         runconfig: The template runconfig.
@@ -135,12 +140,16 @@ def get_gcov_template(frame: str) -> dict:
     try:
         results = search_nisar('L2', 'GCOV', granule_name=f'*{frame}*')
     except ValueError:
-        # No production GCOV on this frame yet; use the shipped runconfig instead.
-        log.warning(f'No production GCOV config found for frame {frame}; using the fallback runconfig.')
+        results = []
+    # The frame's GCOVs of this bandwidth, newest release first.
+    gcovs = [result['umm']['GranuleUR'] for result in results]
+    same_bandwidth = [gcov for gcov in gcovs if decode_name(gcov, 'GCOV')['bandwidth_mhz'] == bandwidth_mhz]
+    if not same_bandwidth:
+        # No production GCOV of this bandwidth on the frame; use the shipped runconfig instead.
+        log.warning(f'No production {bandwidth_mhz} MHz GCOV found for frame {frame}; using the fallback runconfig.')
         fallback = Path(hyp3_isce3.__file__).parent / 'schemas' / 'gcov_fallback.yaml'
         return yaml.safe_load(fallback.read_text())
-    gcov = results[0].data_links()[0].split('/')[-2]
-    res = asf.granule_search(gcov)
+    res = asf.granule_search(same_bandwidth[0])
     yaml_url = res.find_urls(pattern=r'.yaml')[0]
     tmp_yaml = Path('temp.yaml')
     # asf_search skips the download if the file exists, so clear any leftover from a failed run.

@@ -43,6 +43,40 @@ def test_get_gcov_template_fallback(monkeypatch, tmp_path):
         raise ValueError('no granules')
 
     monkeypatch.setattr(runconfig, 'search_nisar', no_production_gcov)
-    template = runconfig.get_gcov_template('004_A_023')
+    template = runconfig.get_gcov_template('004_A_023', 40)
     assert 'geocode' in template['runconfig']['groups']['processing']
     assert not list(tmp_path.iterdir())
+
+
+def test_get_gcov_template_matches_bandwidth(monkeypatch, tmp_path):
+    # A frame with a newer 20 MHz GCOV and an older 40 MHz one: each RSLC bandwidth gets its own, or the fallback.
+    monkeypatch.chdir(tmp_path)
+    newest_20 = 'NISAR_L2_PR_GCOV_037_004_A_023_2005_DHDH_A_20261201T111408_20261201T111441_P05036_N_F_J_001'
+    older_40 = 'NISAR_L2_PR_GCOV_028_004_A_023_4005_DHDH_A_20260813T111408_20260813T111441_P05036_N_F_J_001'
+    monkeypatch.setattr(
+        runconfig,
+        'search_nisar',
+        lambda level, product, **query: [{'umm': {'GranuleUR': newest_20}}, {'umm': {'GranuleUR': older_40}}],
+    )
+    searched = []
+
+    class FakeResults:
+        def find_urls(self, pattern: str) -> list[str]:
+            return ['https://example.test/runconfig.yaml']
+
+    def fake_granule_search(name: str) -> FakeResults:
+        searched.append(name)
+        return FakeResults()
+
+    def fake_download(url: str, path: str, filename: str) -> None:
+        (tmp_path / filename).write_text('runconfig: {groups: {}}')
+
+    monkeypatch.setattr(runconfig.asf, 'granule_search', fake_granule_search)
+    monkeypatch.setattr(runconfig.asf, 'download_url', fake_download)
+
+    assert runconfig.get_gcov_template('004_A_023', 40) == {'runconfig': {'groups': {}}}
+    assert runconfig.get_gcov_template('004_A_023', 20) == {'runconfig': {'groups': {}}}
+    assert searched == [older_40, newest_20]
+    # No 77 MHz GCOV on the frame, so no production runconfig is fetched.
+    assert 'geocode' in runconfig.get_gcov_template('004_A_023', 77)['runconfig']['groups']['processing']
+    assert searched == [older_40, newest_20]
