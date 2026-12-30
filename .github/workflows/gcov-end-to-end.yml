@@ -8,7 +8,7 @@ on:
       - src/hyp3_isce3/gcov/**
       # Code the GCOV workflow shares with the others.
       - src/hyp3_isce3/crop_rslc.py
-      - src/hyp3_isce3/schemas/gcov_fallback.yaml
+      - src/hyp3_isce3/schemas/gcov_*MHz.yaml
       - tests/test_end_to_end.py
       - .github/workflows/gcov-end-to-end.yml
 

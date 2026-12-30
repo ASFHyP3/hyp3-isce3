@@ -129,11 +129,12 @@ def get_config(
 
 
 def get_gcov_template(frame: str, bandwidth_mhz: int) -> dict:
-    """Read a production GCOV runconfig for a frame and bandwidth, or the shipped fallback when there is none.
+    """Read a production GCOV runconfig for a frame and bandwidth, or a shipped fallback when there is none.
 
     Production GCOV settings differ by the frequency A bandwidth (the frequency A posting is 10 m at 40 MHz,
     20 m at 20 and 77 MHz, and 80 m with no frequency A), and one frame can hold GCOVs of several bandwidths.
-    So only a GCOV of the RSLC's own bandwidth is used as the template.
+    So only a GCOV of the RSLC's own bandwidth is used as the template. Without one, the shipped runconfig of
+    that bandwidth is used (schemas/gcov_<bandwidth>MHz.yaml, each a production runconfig of that bandwidth).
 
     Args:
         frame: track_direction_frame of the frame, e.g. '085_D_069'.
@@ -150,9 +151,10 @@ def get_gcov_template(frame: str, bandwidth_mhz: int) -> dict:
     gcovs = [result['umm']['GranuleUR'] for result in results]
     same_bandwidth = [gcov for gcov in gcovs if decode_name(gcov, 'GCOV')['bandwidth_mhz'] == bandwidth_mhz]
     if not same_bandwidth:
-        # No production GCOV of this bandwidth on the frame; use the shipped runconfig instead.
-        log.warning(f'No production {bandwidth_mhz} MHz GCOV found for frame {frame}; using the fallback runconfig.')
-        fallback = Path(hyp3_isce3.__file__).parent / 'schemas' / 'gcov_fallback.yaml'
+        # No production GCOV of this bandwidth on the frame; use the shipped runconfig of the bandwidth instead.
+        # An RSLC with no frequency A (bandwidth 0) holds only the 5 MHz band, so it takes the 5 MHz file.
+        fallback = Path(hyp3_isce3.__file__).parent / 'schemas' / f'gcov_{bandwidth_mhz or 5:02d}MHz.yaml'
+        log.warning(f'No production {bandwidth_mhz} MHz GCOV found for frame {frame}; using {fallback.name}.')
         return yaml.safe_load(fallback.read_text())
     res = asf.granule_search(same_bandwidth[0])
     yaml_url = res.find_urls(pattern=r'.yaml')[0]

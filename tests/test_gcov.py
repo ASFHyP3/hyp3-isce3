@@ -2,6 +2,7 @@
 
 import h5py
 import numpy as np
+import pytest
 
 from hyp3_isce3.gcov import runconfig
 from hyp3_isce3.gcov.inputs import widen_exception_masks
@@ -35,16 +36,25 @@ def test_widen_exception_masks(tmp_path):
         np.testing.assert_array_equal(swaths['frequencyB/inputDataExceptionMask'][()], new_values)
 
 
-def test_get_gcov_template_fallback(monkeypatch, tmp_path):
-    # A frame with no production GCOV gets the shipped runconfig, as a dict, with no file left behind.
+@pytest.mark.parametrize(
+    ('bandwidth_mhz', 'posting_a', 'dem_upsampling'), [(0, 80, None), (20, 20, None), (40, 10, 1), (77, 20, None)]
+)
+def test_get_gcov_template_fallback(monkeypatch, tmp_path, bandwidth_mhz, posting_a, dem_upsampling):
+    # A frame with no production GCOV gets the shipped runconfig of the RSLC's bandwidth, with no file left behind.
     monkeypatch.chdir(tmp_path)
 
     def no_production_gcov(level, product, **query):
         raise ValueError('no granules')
 
     monkeypatch.setattr(runconfig, 'search_nisar', no_production_gcov)
-    template = runconfig.get_gcov_template('004_A_023', 40)
-    assert 'geocode' in template['runconfig']['groups']['processing']
+    processing = runconfig.get_gcov_template('004_A_023', bandwidth_mhz)['runconfig']['groups']['processing']
+    # The two settings production changes with the bandwidth.
+    assert processing['geocode']['output_posting']['A']['x_posting'] == posting_a
+    assert processing['geocode']['output_posting']['B']['x_posting'] == 80
+    assert processing['rtc'].get('dem_upsampling') == dem_upsampling
+    # The frame's grid is blank, to be set for each run.
+    assert processing['geocode']['output_epsg'] is None
+    assert processing['geocode']['top_left'] == {'y_abs': None, 'x_abs': None}
     assert not list(tmp_path.iterdir())
 
 
