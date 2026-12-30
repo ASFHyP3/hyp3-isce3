@@ -30,7 +30,7 @@ def get_config(
     The production runconfig (from :func:`get_gcov_template`) supplies every processing setting and
     the release metadata (CRID, product versions, DOIs). Only the fields that differ for our run
     are overwritten: input and ancillary paths, the ASF on-demand identity, the granule ID
-    pattern for this pair, and (for subsets) the output grid.
+    pattern for this scene, and (for subsets) the output grid.
 
     Args:
         rslc_path: Path of the RSLC scene.
@@ -84,8 +84,8 @@ def get_config(
     # isce3 records 'OD' (on-demand) as processingType 'Custom'; production's 'PR' would read 'Nominal'.
     executable['processing_type'] = 'OD'
     executable['processing_center'] = 'A'
-    # isce3 fills the {...} tokens; the rest identifies this pair (reference cycle, track,
-    # direction, frame, secondary cycle) and the release, as in a production GCOV name.
+    # isce3 fills the {...} tokens; the rest identifies this scene (cycle, track, direction, frame,
+    # data source) and the release, as in a production GCOV name.
     rslc = decode_name(rslc_path, 'RSLC')
     crid, accuracy, coverage = rslc['crid'], rslc['accuracy'], rslc['coverage']
     # A subset covers only part of the frame, so mark it partial ('P') per the NISAR naming convention.

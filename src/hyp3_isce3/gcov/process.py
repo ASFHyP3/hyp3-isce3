@@ -156,13 +156,18 @@ def process_gcov(
 def main() -> None:
     """Entrypoint for the RSLC to GCOV workflow (++process gcov)."""
     parser = argparse.ArgumentParser()
-    parser.add_argument('--granule', default='', help='NISAR RSLC granule name or S3 URI for the granule')
+    parser.add_argument(
+        '--granule',
+        default='',
+        help='NISAR RSLC granule name, or the path or S3 URI of an RSLC. '
+        'Without it, the first .h5 under --bucket and --bucket-prefix is used',
+    )
     parser.add_argument('--bucket', help='AWS S3 bucket HyP3 for upload the final product(s)')
     parser.add_argument('--bucket-prefix', default='', help='Add a bucket prefix to product(s)')
     parser.add_argument(
         '--frequency',
         type=str,
-        help='Only process this frequency, "A" for full bandwidth and "B" for 5MHz band; default of None processes all.',
+        help='Only process this frequency, "A" for the main band and "B" for the 5 MHz side band; default both',
         default=None,
     )
     parser.add_argument(
@@ -174,8 +179,8 @@ def main() -> None:
         '--subset',
         type=nullable_list,
         nargs='*',
-        help='Optional WGS84 bounding box to focus only (LON_MIN LAT_MIN LON_MAX LAT_MAX); streams just its pulses. '
-        'On quad-pol L0Bs, also pass --polarizations with a single transmit (e.g. HH HV)',
+        help='Optional WGS84 bounding box to make the GCOV of (LON_MIN LAT_MIN LON_MAX LAT_MAX); '
+        'streams just that part of the RSLC',
     )
 
     args = parser.parse_args()
