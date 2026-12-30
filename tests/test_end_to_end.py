@@ -20,6 +20,7 @@ import pytest
 import yaml
 
 from hyp3_isce3.focus import process as focus_process
+from hyp3_isce3.focus_gcov import process_focus_gcov
 from hyp3_isce3.gcov import process as gcov_process
 from hyp3_isce3.gunw import process
 from hyp3_isce3.names import decode_name
@@ -233,6 +234,15 @@ def test_gcov_story_county_from_asf(tmp_path, monkeypatch):
     with skip_if_asf_down():
         gcov_name = gcov_process.process_gcov(STORY_COUNTY, subset=STORY_COUNTY_SUBSET)
     check_gcov(tmp_path / gcov_name)
+
+
+@pytest.mark.asf
+def test_focus_gcov_cerro_prieto_from_asf(tmp_path, monkeypatch):
+    # The README L0B focused and made into a GCOV, with everything streamed or downloaded from ASF.
+    monkeypatch.chdir(tmp_path)
+    with skip_if_asf_down():
+        gcov_path = process_focus_gcov(CERRO_PRIETO_L0B, CERRO_PRIETO_FRAME, ['HH'], CERRO_PRIETO_SUBSET, GPU)
+    check_gcov(gcov_path)
 
 
 def random_recent_rslc(rng: random.Random, box_degrees: float) -> tuple[dict, list[float]]:
