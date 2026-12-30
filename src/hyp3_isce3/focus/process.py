@@ -292,7 +292,7 @@ def main() -> None:
     )
     parser.add_argument(
         '--output-type',
-        choices=['float32', 'float64', 'complex32', 'complex64'],
+        choices=['complex32', 'complex64', 'complex64_zero_mantissa'],
         help='The datatype of the output product.',
         default=None,
     )
