@@ -3,6 +3,7 @@
 import h5py
 import numpy as np
 import pytest
+import yaml
 
 from hyp3_isce3.gcov import runconfig
 from hyp3_isce3.gcov.inputs import widen_exception_masks
@@ -90,3 +91,26 @@ def test_get_gcov_template_matches_bandwidth(monkeypatch, tmp_path):
     # No 77 MHz GCOV on the frame, so no production runconfig is fetched.
     assert 'geocode' in runconfig.get_gcov_template('004_A_023', 77)['runconfig']['groups']['processing']
     assert searched == [older_40, newest_20]
+
+
+@pytest.mark.parametrize(
+    ('frequencies', 'polarizations', 'expected'),
+    [(None, None, None), (['A'], None, {'A': None}), (['A', 'B'], ['HH'], {'A': ['HH'], 'B': ['HH']})],
+)
+def test_get_config_list_of_frequencies(monkeypatch, tmp_path, frequencies, polarizations, expected):
+    # Blank unless the run is limited to a frequency or to some polarizations, as in a production runconfig.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(runconfig, 'search_nisar', lambda level, product, **query: [])
+    scene = 'NISAR_L1_PR_RSLC_028_004_A_023_4005_DHDH_A_20260813T111408_20260813T111441_P05023_N_F_J_001'
+    yaml_path = runconfig.get_config(
+        f'{scene}.h5',
+        'ORBIT.xml',
+        'DEM.tif',
+        'TEC.json',
+        runconfig.get_gcov_template('004_A_023', 40),
+        frequencies,
+        output_epsg=32615,
+        polarizations=polarizations,
+    )
+    groups = yaml.safe_load(yaml_path.read_text())['runconfig']['groups']
+    assert groups['processing']['input_subset']['list_of_frequencies'] == expected

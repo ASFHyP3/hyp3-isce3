@@ -7,6 +7,7 @@ from pathlib import Path
 import earthaccess
 import h5py
 from hyp3lib.aws import upload_file_to_s3
+from nisar.products.readers import SLC
 from nisar.products.writers.GcovWriter import GcovWriter
 from nisar.workflows import gcov as gcov_workflow
 from nisar.workflows.gcov_runconfig import GCOVRunConfig
@@ -54,13 +55,13 @@ def stage_inputs(
         orbit_path = None
 
     rslc = decode_name(rslc_path, 'RSLC')
-    if rslc['mode'] in ('0505', '0005'):
-        log.info('Detected 5MHz product, only frequency B will be processed.')
-        frequencies = ['B']
-    elif frequency:
+    # Production leaves the frequency list blank, so isce3 processes every frequency and polarization the RSLC
+    # holds (modes differ: 0005 has no frequency A, 0500 no frequency B). Fill it only to limit the run.
+    frequencies = None
+    if frequency:
         frequencies = [frequency]
-    else:
-        frequencies = ['A', 'B']
+    elif polarizations:
+        frequencies = list(SLC(hdf5file=rslc_path).frequencies)
 
     try:
         tec_path = get_tec(granule_name)
@@ -167,7 +168,8 @@ def main() -> None:
     parser.add_argument(
         '--frequency',
         type=str,
-        help='Only process this frequency, "A" for the main band and "B" for the 5 MHz side band; default both',
+        help='Only process this frequency, "A" for the main band and "B" for the 5 MHz side band; '
+        'default every frequency the RSLC holds',
         default=None,
     )
     parser.add_argument(
