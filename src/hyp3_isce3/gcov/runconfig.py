@@ -18,7 +18,7 @@ def get_config(
     rslc_path: str,
     orbit_path: str | None,
     dem_path: str,
-    tec_path: str,
+    tec_path: str | None,
     runconfig: dict,
     frequencies: list[str],
     subset_utm: tuple[float, float, float, float] | None = None,
@@ -36,7 +36,7 @@ def get_config(
         rslc_path: Path of the RSLC scene.
         orbit_path: Path of the orbit.
         dem_path: Path of the DEM file.
-        tec_path: Path of the TEC file for the scene.
+        tec_path: Path of the TEC file for the scene, or None to run without the TEC correction.
         runconfig: The template runconfig (from :func:`get_gcov_template`); changed in place.
         frequencies: List of frequencies to process - can be 'A' and/or 'B'.
         subset_utm: Optional (xmin, ymin, xmax, ymax) output box in UTM meters.

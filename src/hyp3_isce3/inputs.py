@@ -80,6 +80,8 @@ def get_tec(scene_name: str) -> str:
     start_date, end_date = scene['start_time'], scene['end_time']
     temporal = (start_date.strftime('%Y-%m-%d %H:%M:%S'), end_date.strftime('%Y-%m-%d %H:%M:%S'))
     results = earthaccess.search_data(short_name=short_name, temporal=temporal)
+    if not results:
+        raise RuntimeError(f'TEC file for scene {scene_name} not found')
     files = sorted(earthaccess.download(results))
 
     return str(files[-1])

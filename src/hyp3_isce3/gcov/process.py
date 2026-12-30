@@ -64,7 +64,12 @@ def process_gcov(
     else:
         frequencies = ['A', 'B']
 
-    tec_path = get_tec(granule_name)
+    try:
+        tec_path = get_tec(granule_name)
+    except RuntimeError:
+        # isce3 runs a GCOV without a TEC file; the TEC is only used to correct the geolocation.
+        log.warning(f'No TEC file found for {granule_name}; the GCOV gets no ionospheric geolocation correction.')
+        tec_path = None
     epsg_code = get_epsg_code(rslc_path)
     dem_path = mosaic_tiles('NISAR_DEM', rslc_path, subset, 'dem.tif')
 
