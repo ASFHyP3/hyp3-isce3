@@ -206,6 +206,7 @@ def main() -> None:
     )
     parser.add_argument(
         '--polarizations',
+        type=nullable_list,
         nargs='+',
         help='Only process these polarizations, in every frequency (e.g. HH); default all',
     )
@@ -224,6 +225,8 @@ def main() -> None:
     )
 
     args = parser.parse_args()
+    # Flatten the lists nullable_list makes; None when unset.
+    args.polarizations = [pol for sublist in args.polarizations or [] for pol in sublist] or None
     args.subset = parse_subset(args.subset)
 
     if not args.granule:
