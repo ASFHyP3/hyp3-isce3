@@ -22,25 +22,23 @@ from hyp3_isce3.names import decode_name
 log = logging.getLogger(__name__)
 
 
-def process_gcov(
+def stage_inputs(
     scene: str,
     frequency: str | None = None,
     polarizations: list[str] | None = None,
     subset: list[float] | None = None,
-) -> str:
-    """Create a GCOV product from an RSLC using ISCE3.
+) -> Path:
+    """Download (or stream and crop) the RSLC and its ancillaries, and write the isce3 runconfig.
 
     Args:
         scene: Name of the RSLC, or the path or S3 URI of one of our own.
-        polarizations: List of polarizations to process.
         frequency: Frequency band to process - can be 'A' or 'B'.
+        polarizations: List of polarizations to process.
         subset: Optional WGS84 bounding box [lon_min, lat_min, lon_max, lat_max] to subset the output GCOV.
 
     Returns:
-        h5file: Path of the GCOV h5file.
+        yaml_path: Path of the isce3 runconfig.
     """
-    earthaccess.login()
-
     if subset:
         # Stream a metadata-only skeleton instead of the full RSLC; it stands in for the
         # product in every pre-crop step, and the image window is streamed by crop_streamed.
@@ -75,18 +73,19 @@ def process_gcov(
 
     runconfig = get_gcov_template(f'{rslc["track"]}_{rslc["direction"]}_{rslc["frame"]}', rslc['bandwidth_mhz'])
 
-    # Crop the RSLCs to the AOI before processing so the radar-domain steps run on a
-    # small patch; the crop floors its origin to the multilook looks (see crop_rslc).
+    # Crop the RSLC to the AOI before processing so the radar-domain steps run on a small patch.
     subset_utm = None
     if subset:
         subset_utm = geocode_subset_box(subset, epsg_code, runconfig)
-        # Stream each RSLC's AOI window into a cropped <scene>.h5, windowed
-        # independently from its own orbit; only overlapping image chunks are pulled.
-        rslc_path = crop_streamed(scene, rslc_path, subset, dem_path, az_looks=1, rg_looks=1, rg_looks_b=1)
+        # Stream the RSLC's AOI window into a cropped <scene>.h5; only the overlapping chunks of the processed
+        # polarizations are pulled. Looks of 1: a GCOV has no radar-domain multilook grid for the crop to align to.
+        rslc_path = crop_streamed(
+            scene, rslc_path, subset, dem_path, az_looks=1, rg_looks=1, rg_looks_b=1, polarizations=polarizations
+        )
 
     widen_exception_masks(rslc_path)
 
-    yaml_path = get_config(
+    return get_config(
         rslc_path,
         orbit_path,
         dem_path,
@@ -98,6 +97,16 @@ def process_gcov(
         polarizations,
     )
 
+
+def run_gcov(yaml_path: Path) -> str:
+    """Run the isce3 GCOV workflow on a runconfig and name the product by its granule ID.
+
+    Args:
+        yaml_path: Path of the isce3 runconfig (from :func:`stage_inputs`).
+
+    Returns:
+        h5file: Path of the GCOV h5file; its runconfig is renamed to sit beside it.
+    """
     scratch_path = Path('scratch/')
     scratch_path.mkdir(parents=True, exist_ok=True)
 
@@ -120,6 +129,28 @@ def process_gcov(
     yaml_path = yaml_path.rename(f'{granule_id}.rc.yaml')
 
     return f'{granule_id}.h5'
+
+
+def process_gcov(
+    scene: str,
+    frequency: str | None = None,
+    polarizations: list[str] | None = None,
+    subset: list[float] | None = None,
+) -> str:
+    """Create a GCOV product from an RSLC using ISCE3.
+
+    Args:
+        scene: Name of the RSLC, or the path or S3 URI of one of our own.
+        frequency: Frequency band to process - can be 'A' or 'B'.
+        polarizations: List of polarizations to process.
+        subset: Optional WGS84 bounding box [lon_min, lat_min, lon_max, lat_max] to subset the output GCOV.
+
+    Returns:
+        h5file: Path of the GCOV h5file.
+    """
+    earthaccess.login()
+    yaml_path = stage_inputs(scene, frequency, polarizations, subset)
+    return run_gcov(yaml_path)
 
 
 def main() -> None:
