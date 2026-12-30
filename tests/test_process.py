@@ -143,8 +143,8 @@ def test_get_multilook_looks():
     assert get_multilook_looks(rc) == (48, 65, 13)
 
 
-def test_get_config_takes_the_reference_rslc_crid(monkeypatch, tmp_path):
-    # A template from another release does not put its CRID on the product; the reference RSLC's is used.
+def test_get_config_keeps_the_template_crid(monkeypatch, tmp_path):
+    # The product carries the template's release (the settings it ran with), not the reference RSLC's P05023.
     monkeypatch.chdir(tmp_path)
     template = _make_template()
     template['runconfig']['groups']['primary_executable']['composite_release_id'] = 'P05036'
@@ -161,8 +161,8 @@ def test_get_config_takes_the_reference_rslc_crid(monkeypatch, tmp_path):
         template,
     )
     executable = yaml.safe_load(yaml_path.read_text())['runconfig']['groups']['primary_executable']
-    assert executable['composite_release_id'] == 'P05023'
-    assert executable['partial_granule_id'].endswith('_P05023_N_F_A_001')
+    assert executable['composite_release_id'] == 'P05036'
+    assert executable['partial_granule_id'].endswith('_P05036_N_F_A_001')
 
 
 def test_get_config_5mhz_mode(monkeypatch, tmp_path):

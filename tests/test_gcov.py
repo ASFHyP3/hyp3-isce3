@@ -114,3 +114,5 @@ def test_get_config_list_of_frequencies(monkeypatch, tmp_path, frequencies, pola
     )
     groups = yaml.safe_load(yaml_path.read_text())['runconfig']['groups']
     assert groups['processing']['input_subset']['list_of_frequencies'] == expected
+    # The name carries the template's release (P05036), not the RSLC's (P05023).
+    assert groups['primary_executable']['partial_granule_id'].endswith('_P05036_N_F_A_001')

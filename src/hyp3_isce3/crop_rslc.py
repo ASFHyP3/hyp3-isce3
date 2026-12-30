@@ -127,7 +127,8 @@ def aoi_to_radar_window(
     different lines/pixels in each acquisition. The window start is snapped down to
     a multiple of the multilook looks so the crop's multilook cells line up with a
     full-frame run, and frequencyB's range window starts at the same slant range as
-    frequencyA's (see module docstring). An AOI that overruns the swath is clamped
+    frequencyA's (see module docstring). An RSLC with no frequencyA (mode 0005) is
+    windowed on frequencyB alone. An AOI that overruns the swath is clamped
     to the overlap with a warning.
 
     Args:
@@ -144,10 +145,12 @@ def aoi_to_radar_window(
         window: Dict of {'az': (a0, a1), 'frequencyA': (p0, p1), ...} index slices.
     """
     rg_looks_b = rg_looks if rg_looks_b is None else rg_looks_b
-    # frequencyA radar grid supplies the wavelength and look side geo2rdr needs
-    # (geometry is shared across frequencies, and frequencyA is always present).
-    radar_grid = slc.getRadarGrid('A')
     freq_groups = [f'frequency{x}' for x in slc.frequencies]
+    # The reference band is frequencyA, or frequencyB in an RSLC that has no frequencyA (mode 0005).
+    # Its radar grid supplies the wavelength and look side geo2rdr needs (geometry is shared across frequencies).
+    reference = min(freq_groups)
+    reference_looks = rg_looks if reference == 'frequencyA' else rg_looks_b
+    radar_grid = slc.getRadarGrid(reference[-1])
     az_times, slant_ranges = solve_aoi_corners(slc.getOrbit(), radar_grid, bbox_wgs84, dem_file)
 
     # Read the stored swath axes (independent of the radar grid, so the epoch
@@ -159,8 +162,8 @@ def aoi_to_radar_window(
 
     _check_epoch_alignment(radar_grid, swath_t)
 
-    # Shared azimuth window, a frequencyA range window, and other bands' range windows
-    # derived from frequencyA's so every band starts at the same slant range.
+    # Shared azimuth window, a range window on the reference band, and other bands' range windows
+    # derived from it so every band starts at the same slant range.
     a_lo, a_hi = min(az_times), max(az_times)
     r_lo, r_hi = min(slant_ranges), max(slant_ranges)
     if (
@@ -173,10 +176,10 @@ def aoi_to_radar_window(
     # Floor the window start to a multiple of the looks (multilook alignment; see module docstring).
     a0, a1 = _padded_slice(swath_t, a_lo, a_hi, margin)
     window = {'az': (int(snap_to_grid(a0, az_looks)), a1)}
-    p0, p1 = _padded_slice(slant_axes['frequencyA'], r_lo, r_hi, margin)
-    window['frequencyA'] = (int(snap_to_grid(p0, rg_looks)), p1)
+    p0, p1 = _padded_slice(slant_axes[reference], r_lo, r_hi, margin)
+    window[reference] = (int(snap_to_grid(p0, reference_looks)), p1)
     for fr in freq_groups:
-        if fr == 'frequencyA':
+        if fr == reference:
             continue
         # Align this band's start with frequencyA's (moving frequencyA's start down if needed).
         window['frequencyA'], window[fr] = _nested_band_window(
@@ -184,8 +187,8 @@ def aoi_to_radar_window(
         )
 
     a0, a1 = window['az']
-    p0, p1 = window['frequencyA']
-    log.info('Radar window %s: az %d lines, frequencyA %d px', Path(slc.filename).name, a1 - a0, p1 - p0)
+    p0, p1 = window[reference]
+    log.info('Radar window %s: az %d lines, %s %d px', Path(slc.filename).name, a1 - a0, reference, p1 - p0)
     return window
 
 
@@ -451,7 +454,9 @@ def crop_rslc_from_handle(
     """
     dst_h5 = Path(dst_h5)
     a0, a1 = window['az']
-    p0a, p1a = window['frequencyA']
+    # The band the footprint's range extent is read on: frequencyA, or frequencyB when there is no frequencyA.
+    reference = min(band for band in window if band != 'az')
+    p0, p1 = window[reference]
 
     with h5py.File(dst_h5, 'w') as dst:
         root = f'science/{_band(src)}'
@@ -466,9 +471,9 @@ def crop_rslc_from_handle(
         # Cropped-swath extent, used to outline the footprint and restamp the
         # identification times.
         swath_t = src[f'{swaths}/zeroDopplerTime']
-        slant_a = src[f'{swaths}/frequencyA/slantRange'][()]
+        slant_range = src[f'{swaths}/{reference}/slantRange'][()]
         az_lo, az_hi = float(swath_t[a0]), float(swath_t[a1 - 1])
-        rg_lo, rg_hi = float(slant_a[p0a]), float(slant_a[p1a - 1])
+        rg_lo, rg_hi = float(slant_range[p0]), float(slant_range[p1 - 1])
 
         # Fill the pruned swaths subtree with its cropped contents.
         _crop_swaths_group(src[swaths], dst.create_group(swaths), window, polarizations)

@@ -91,9 +91,10 @@ def get_config(
     # A subset covers only part of the frame, so mark it partial ('P') per the NISAR naming convention.
     if subset_utm:
         coverage = 'P'
-    # The product is made from this RSLC, so it carries the RSLC's release, not the template's
-    # (the template can come from another cycle and release).
-    executable['composite_release_id'] = crid
+    # Keep the template's CRID: production stamps a product with the release that made it, not its RSLC's,
+    # and the template's release is the one whose settings this run uses. Fall back to the RSLC's release
+    # if the template carries no CRID.
+    executable['composite_release_id'] = executable.get('composite_release_id') or crid
     executable['partial_granule_id'] = (
         f'NISAR_L2_OD_GCOV_{rslc["cycle"]}_{rslc["track"]}_'
         f'{rslc["direction"]}_{rslc["frame"]}_{{MODE}}_{{POLE}}_{rslc["source"]}_'
