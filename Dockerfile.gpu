@@ -52,4 +52,4 @@ RUN pixi install --locked -e gpu
 WORKDIR /home/ubuntu/
 
 ENTRYPOINT ["/hyp3-isce3/src/hyp3_isce3/etc/entrypoint_gpu.sh"]
-CMD ["-h"]
+CMD ["++process", "focus_l0b", "-h"]

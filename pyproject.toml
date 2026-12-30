@@ -44,6 +44,7 @@ develop = [
 gunw = "hyp3_isce3.gunw.process:main"
 focus_l0b = "hyp3_isce3.focus.process:main"
 gcov = "hyp3_isce3.gcov.process:main"
+focus_gcov = "hyp3_isce3.focus_gcov:main"
 
 [project.urls]
 Homepage = "https://github.com/ASFHyP3/hyp3-isce3"
@@ -202,7 +203,7 @@ raider = {git = "https://github.com/dbekaert/RAiDER.git", rev = "v0.5.3"}
 [tool.pixi.feature.gpu]
 platforms = ["linux-64-cuda-12"]
 
-# Only what the focus path imports; the gpu environment skips the default feature (InSAR stack, git pypi deps).
+# Only what the focus and GCOV paths import; the gpu environment skips the default feature (InSAR stack, git pypi deps).
 [tool.pixi.feature.gpu.dependencies]
 isce3 = { version = "0.25.23.*", build = "*cuda*" }
 python = "3.12.*"
@@ -218,6 +219,7 @@ jasper = "<4.3"
 pyyaml = "*"
 s3fs = "*"
 shapely = "*"
+utm = "*"
 
 [tool.pixi.feature.gpu.pypi-dependencies]
 hyp3_isce3 = { path = ".", editable = true }
