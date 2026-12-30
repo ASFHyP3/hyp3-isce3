@@ -139,6 +139,8 @@ geopandas="*"
 h5netcdf = "*"
 herbie-data="<2025.2.1"
 hyp3lib = ">=4,<5"
+# pygrib and eccodes need libjasper.so.7; jasper 4.3 ships .so.8, which their conda-forge metadata wrongly allows.
+jasper = "<4.3"
 libgdal-netcdf = "*"
 libgdal-jp2openjpeg = "*"
 matplotlib-base = "*"
@@ -209,6 +211,8 @@ gdal = ">=3"
 geopandas = "*"
 h5py = "*"
 hyp3lib = ">=4,<5"
+# As in the default dependencies above.
+jasper = "<4.3"
 pyyaml = "*"
 shapely = "*"
 
