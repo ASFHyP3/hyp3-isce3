@@ -19,3 +19,8 @@ def test_focus_l0b(script_runner):
 def test_focus_gcov(script_runner):
     ret = script_runner.run(['python', '-m', 'hyp3_isce3', '++process', 'focus_gcov', '-h'])
     assert ret.success
+
+
+def test_focus_gunw(script_runner):
+    ret = script_runner.run(['python', '-m', 'hyp3_isce3', '++process', 'focus_gunw', '-h'])
+    assert ret.success

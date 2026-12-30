@@ -20,7 +20,7 @@ import pytest
 import yaml
 
 from hyp3_isce3.focus import process as focus_process
-from hyp3_isce3.focus_gcov import process_focus_gcov
+from hyp3_isce3.focus_products import process_focus_gcov, process_focus_gunw
 from hyp3_isce3.gcov import process as gcov_process
 from hyp3_isce3.gunw import process
 from hyp3_isce3.names import decode_name
@@ -34,6 +34,8 @@ ERTA_ALE = [
 ERTA_ALE_SUBSET = [40.55, 13.46, 40.78, 13.65]
 # The README focus example over Cerro Prieto, with a 0.01 degree (about 1 km) box so a CPU focus stays short.
 CERRO_PRIETO_L0B = 'NISAR_L0_PR_RRSD_004_085_D_156S_20251104T023255_20251104T023345_P05023_F_J_001'
+# The next pass, 12 days later.
+CERRO_PRIETO_SECOND_L0B = 'NISAR_L0_PR_RRSD_005_085_D_156S_20251116T023255_20251116T023345_P05023_F_J_001'
 CERRO_PRIETO_FRAME = 72
 CERRO_PRIETO_SUBSET = [-115.23, 32.40, -115.22, 32.41]
 # Row crops in Story County, Iowa at full canopy (13 August), where fields stand apart in HH and HV.
@@ -243,8 +245,18 @@ def test_focus_gcov_cerro_prieto_from_asf(tmp_path, monkeypatch):
     # The README L0B focused and made into a GCOV, with everything streamed or downloaded from ASF.
     monkeypatch.chdir(tmp_path)
     with skip_if_asf_down():
-        gcov_path = process_focus_gcov(CERRO_PRIETO_L0B, CERRO_PRIETO_FRAME, ['HH'], CERRO_PRIETO_SUBSET, GPU)
-    check_gcov(gcov_path)
+        zip_path = process_focus_gcov(CERRO_PRIETO_L0B, CERRO_PRIETO_FRAME, ['HH'], CERRO_PRIETO_SUBSET, GPU)
+    check_gcov(zip_path)
+
+
+@pytest.mark.asf
+def test_focus_gunw_cerro_prieto_from_asf(tmp_path, monkeypatch):
+    # The README L0B and the next pass focused and made into a GUNW, with everything streamed or downloaded from ASF.
+    monkeypatch.chdir(tmp_path)
+    l0b_names = [CERRO_PRIETO_L0B, CERRO_PRIETO_SECOND_L0B]
+    with skip_if_asf_down():
+        zip_path = process_focus_gunw(l0b_names, CERRO_PRIETO_FRAME, ['HH'], CERRO_PRIETO_SUBSET, GPU)
+    check_gunw(zip_path)
 
 
 def random_recent_rslc(rng: random.Random, box_degrees: float) -> tuple[dict, list[float]]:
