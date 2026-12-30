@@ -224,7 +224,10 @@ def main() -> None:
     )
 
     args = parser.parse_args()
-    args.subset = parse_subset(args.subset)
+    try:
+        args.subset = parse_subset(args.subset)
+    except ValueError as error:
+        parser.error(str(error))
 
     if not args.granule:
         try:

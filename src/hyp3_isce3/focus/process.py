@@ -1,6 +1,5 @@
 """Focus a NISAR L0B into an RSLC on a GPU with the isce3 focus workflow."""
 
-import argparse
 import contextlib
 import logging
 import zipfile
@@ -11,10 +10,9 @@ import h5py
 import shapely
 import yaml
 from hyp3lib.aws import upload_file_to_s3
-from hyp3lib.util import string_is_true
 from nisar.workflows import focus as nisar_focus
 
-from hyp3_isce3.cli import nullable_list, parse_subset
+from hyp3_isce3.cli import parse_focus_arguments
 from hyp3_isce3.focus.fallback import fallback_inputs
 from hyp3_isce3.focus.isce3_patches import only_polarizations, read_filled_pulses
 from hyp3_isce3.focus.production import production_inputs
@@ -141,6 +139,7 @@ def stream_pulses(
     frame: int,
     polarizations: list[str] | None,
     subset: list[float] | None,
+    for_gunw: bool = False,
 ) -> contextlib.AbstractContextManager[None]:
     """Stream the pulses the runconfig's output grid needs into the L0B skeletons.
 
@@ -157,6 +156,7 @@ def stream_pulses(
         frame: Frame number to focus.
         polarizations: Only stream these polarizations (e.g. ['HH']); None streams every channel.
         subset: WGS84 bounding box [LON_MIN, LAT_MIN, LON_MAX, LAT_MAX] to focus; None focuses the whole frame.
+        for_gunw: Stop before streaming if the subset is too small to make a GUNW from.
 
     Returns:
         reads: Context in which isce3 reads the streamed pulses, to run the focus in.
@@ -179,7 +179,8 @@ def stream_pulses(
         # Frequency A bandwidth in MHz, from the mode the L0Bs share.
         bandwidth_mhz = round(nisar_focus.get_bands(geometry.common_mode)['A'].width / 1e6)
         gunw_runconfig = get_gunw_template(f'{l0b["track"]}_{l0b["direction"]}_{frame:03d}', bandwidth_mhz)
-        groups['processing']['output_grid'].update(output_grid_for_subset(cfg, subset, geometry, gunw_runconfig))
+        output_grid = output_grid_for_subset(cfg, subset, geometry, gunw_runconfig, for_gunw)
+        groups['processing']['output_grid'].update(output_grid)
         yaml_path.write_text(yaml.safe_dump(runconfig, sort_keys=False))
         del geometry  # holds the frame DEM, not needed while the pulses stream
 
@@ -224,6 +225,7 @@ def process_focus(
     polarizations: list[str] | None = None,
     subset: list[float] | None = None,
     gpu: bool = True,
+    for_gunw: bool = False,
 ) -> Path:
     """Focus one frame of an L0B into an RSLC.
 
@@ -237,6 +239,7 @@ def process_focus(
         subset: Only focus this WGS84 bounding box [LON_MIN, LAT_MIN, LON_MAX, LAT_MAX]; None focuses the
             whole frame. Either way only the pulses the output needs are streamed.
         gpu: Focus on the GPU; False uses isce3's much slower CPU path.
+        for_gunw: Stop before focusing if the subset is too small to make a GUNW from.
 
     Returns:
         zip_path: Absolute path of the zip holding the RSLC h5 file and its runconfig.
@@ -245,7 +248,7 @@ def process_focus(
     run_dir.mkdir(exist_ok=True)
     with contextlib.chdir(run_dir):
         yaml_path, runconfig, l0b_granules = stage_inputs(l0b_name, frame, gpu)
-        reads = stream_pulses(yaml_path, runconfig, l0b_granules, l0b_name, frame, polarizations, subset)
+        reads = stream_pulses(yaml_path, runconfig, l0b_granules, l0b_name, frame, polarizations, subset, for_gunw)
         output = run_focus(yaml_path, polarizations, reads)
 
         # Name the product by the granule ID isce3 wrote into it (mode, polarization, and times filled in).
@@ -262,36 +265,8 @@ def process_focus(
 
 def main() -> None:
     """Entrypoint for the L0B focus workflow (++process focus_l0b)."""
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--bucket', help='AWS S3 bucket HyP3 for upload the final product(s)')
-    parser.add_argument('--bucket-prefix', default='', help='Add a bucket prefix to product(s)')
-    parser.add_argument('granule', help='NISAR L0B (RRSD) granule name')
-    parser.add_argument('--frame', type=int, required=True, help='NISAR frame number to focus')
-    parser.add_argument(
-        '--polarizations',
-        nargs='+',
-        help='Only focus these polarizations, in every frequency (e.g. HH for a GUNW-only run); default all',
-    )
-    parser.add_argument(
-        '--subset',
-        type=nullable_list,
-        nargs='*',
-        help='Optional WGS84 bounding box to focus only (LON_MIN LAT_MIN LON_MAX LAT_MAX). '
-        'On quad-pol L0Bs, also pass --polarizations with a single transmit (e.g. HH HV)',
-    )
-    parser.add_argument(
-        '--gpu',
-        type=string_is_true,
-        default=True,
-        help='Focus on the GPU (default true); false uses the much slower CPU path, for machines without one',
-    )
-    args = parser.parse_args()
-    try:
-        args.subset = parse_subset(args.subset)
-    except ValueError as error:
-        parser.error(str(error))
-
-    product_file = process_focus(args.granule, args.frame, args.polarizations, args.subset, args.gpu)
+    args = parse_focus_arguments()
+    product_file = process_focus(args.granules[0], args.frame, args.polarizations, args.subset, args.gpu)
 
     if args.bucket:
         upload_file_to_s3(product_file, args.bucket, args.bucket_prefix)

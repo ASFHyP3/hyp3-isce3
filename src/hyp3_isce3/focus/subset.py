@@ -81,8 +81,37 @@ def snap_to_full_frame(
     }
 
 
+def check_gunw_width(width_b: int, gunw_runconfig: dict) -> None:
+    """Stop if a subset is too narrow for the GUNW's ionosphere correction.
+
+    The correction matches frequency B on isce3's dense offset grid, and isce3 fails with a bare
+    'math domain error' when that grid has no columns. Only frequency B can be this narrow: the crop's
+    margins alone are wide enough in azimuth and in frequency A.
+
+    Args:
+        width_b: Frequency B samples the GUNW workflow's crop of the subset will hold.
+        gunw_runconfig: The GUNW runconfig the GUNW workflow will use on this frame.
+    """
+    processing = gunw_runconfig['runconfig']['groups']['processing']
+    ionosphere = processing['ionosphere_phase_correction']
+    if not ionosphere['enabled'] or ionosphere['spectral_diversity'] not in ('main_side_band', 'main_diff_ms_band'):
+        return
+    # One offset column takes a matching window, the search range on both sides of it, and one step.
+    offsets = processing['dense_offsets']
+    needed = offsets['window_range'] + 2 * offsets['half_search_range'] + offsets['skip_range']
+    if width_b < needed:
+        raise ValueError(
+            f'The subset is too small for a GUNW: it is {width_b} frequency B samples wide in range, and the '
+            f'ionosphere correction needs {needed}. Use a --subset that is wider east to west.'
+        )
+
+
 def output_grid_for_subset(
-    cfg: nisar_focus.Struct, subset: list[float], geometry: FocusGeometry, gunw_runconfig: dict
+    cfg: nisar_focus.Struct,
+    subset: list[float],
+    geometry: FocusGeometry,
+    gunw_runconfig: dict,
+    for_gunw: bool = False,
 ) -> OutputGrid:
     """Map an AOI onto the focus output grid: its zero-Doppler time and slant-range spans.
 
@@ -96,6 +125,7 @@ def output_grid_for_subset(
         geometry: focus_geometry(cfg).
         gunw_runconfig: The GUNW runconfig the GUNW workflow will use on this frame (gunw.runconfig.get_gunw_template), whose
             looks set the lattice; production frames differ in range looks by mode.
+        for_gunw: Stop if the AOI is too small to make a GUNW from.
 
     Returns:
         The output_grid fields to set: start_time, end_time, start_range, end_range.
@@ -119,6 +149,10 @@ def output_grid_for_subset(
     t_lo, t_hi = min(az_times) - MARGIN_SAMPLES / grid.prf, max(az_times) + MARGIN_SAMPLES / grid.prf
     r_lo, r_hi = min(slant_ranges) - MARGIN_SAMPLES * dr, max(slant_ranges) + MARGIN_SAMPLES * dr
     out = snap_to_full_frame(t_lo, t_hi, r_lo, r_hi, grid, az_block, rg_block)
+    if for_gunw and 'B' in geometry.range_spacings:
+        # The GUNW crop has the same margin and lattice, so it starts where this grid does and ends at r_hi.
+        crop_width = min(r_hi, out['end_range']) - out['start_range']
+        check_gunw_width(math.ceil(crop_width / geometry.range_spacings['B']), gunw_runconfig)
     log.info(
         f'AOI output grid: {out["start_time"]} to {out["end_time"]}, {out["start_range"]:.1f} to {out["end_range"]:.1f} m '
         f'(blocks of {az_block} lines, {rg_block} samples from the full-frame corner)'

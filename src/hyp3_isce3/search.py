@@ -1,7 +1,10 @@
 """Find NISAR products in CMR across their maturity collections."""
 
 import logging
+from typing import Any
 
+import asf_search as asf
+import backoff
 import earthaccess
 
 from hyp3_isce3.names import granule_priority, without_counter
@@ -30,6 +33,20 @@ def nisar_short_names(level: str, product: str) -> list[str]:
     return [f'NISAR_{level}_{product}' + (f'_{m}' if m else '') + '_V1' for m in NISAR_MATURITIES]
 
 
+# The waits are 10, 20, 40, ... seconds, for up to 5 minutes; CMR asks for 10 when it is busy.
+@backoff.on_exception(backoff.expo, RuntimeError, factor=10, max_time=300, jitter=None)
+def search_cmr(**query: Any) -> list[earthaccess.DataGranule]:  # noqa: ANN401
+    """Search CMR, waiting and trying again when it fails (earthaccess raises RuntimeError, e.g. when CMR is busy)."""
+    return earthaccess.search_data(**query)
+
+
+# asf_search only tries server errors again itself, not a search refused because CMR is busy.
+@backoff.on_exception(backoff.expo, asf.ASFSearchError, factor=10, max_time=300, jitter=None)
+def search_asf(granule_name: str) -> asf.ASFSearchResults:
+    """Find a granule with asf_search, whose results give its file URLs, trying again as :func:`search_cmr` does."""
+    return asf.granule_search(granule_name)
+
+
 def search_nisar(level: str, product: str, **query: str) -> list[earthaccess.DataGranule]:
     """Search every maturity collection of a NISAR product, newest release first.
 
@@ -45,7 +62,7 @@ def search_nisar(level: str, product: str, **query: str) -> list[earthaccess.Dat
     results = []
     for short_name in short_names:
         # count=-1 (all results) is earthaccess's default, given here so the query keywords can't bind to it.
-        results += earthaccess.search_data(count=-1, short_name=short_name, **query)
+        results += search_cmr(count=-1, short_name=short_name, **query)
     if not results:
         raise ValueError(f'No NISAR {level} {product} granule found for {query} in {short_names}')
     # L0B granules are named for their product type, RRSD, but names.py calls them L0B like the rest of the code.

@@ -22,7 +22,7 @@ from nisar.products.readers.orbit import load_orbit_from_xml
 import hyp3_isce3
 from hyp3_isce3.focus.pulses import to_datetime
 from hyp3_isce3.names import decode_name
-from hyp3_isce3.search import search_nisar
+from hyp3_isce3.search import search_cmr, search_nisar
 
 
 log = logging.getLogger(__name__)
@@ -70,7 +70,7 @@ def get_ancillary_by_time(short_name: str, patterns: list[str], start: datetime,
     """Download the newest file covering [start, end], trying patterns from most to least accurate."""
     temporal = (start.strftime('%Y-%m-%d %H:%M:%S'), end.strftime('%Y-%m-%d %H:%M:%S'))
     for pattern in patterns:
-        results = earthaccess.search_data(short_name=short_name, granule_name=pattern, temporal=temporal)
+        results = search_cmr(short_name=short_name, granule_name=pattern, temporal=temporal)
         if results:
             break
     else:
@@ -82,7 +82,7 @@ def get_ancillary_by_time(short_name: str, patterns: list[str], start: datetime,
 
 def get_newest_ancillary(short_name: str, prefix: str) -> str:
     """Download the newest granule whose name starts with prefix; names end in a date and version, so sort works."""
-    results = earthaccess.search_data(short_name=short_name, granule_name=f'{prefix}*')
+    results = search_cmr(short_name=short_name, granule_name=f'{prefix}*')
     if not results:
         raise RuntimeError(f'No {prefix}* granule found in {short_name}')
     newest = max(results, key=lambda g: g['umm']['GranuleUR'])

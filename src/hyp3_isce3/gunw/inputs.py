@@ -9,6 +9,7 @@ import numpy as np
 import xarray as xr
 
 from hyp3_isce3.names import decode_name
+from hyp3_isce3.search import search_cmr
 
 
 log = logging.getLogger(__name__)
@@ -71,7 +72,7 @@ def get_tropo(scene_name: str, subset: list[float] | None = None) -> str:
         tropo_date = day + timedelta(hours=int(start_date.hour / 6 + 1) * 6)
 
     temporal = (tropo_date.strftime('%Y-%m-%d %H'), tropo_date.strftime('%Y-%m-%d %H'))
-    results = earthaccess.search_data(short_name=short_name, temporal=temporal)
+    results = search_cmr(short_name=short_name, temporal=temporal)
 
     if subset:
         # Stream only the chunks overlapping the AOI and write them to a small local file.

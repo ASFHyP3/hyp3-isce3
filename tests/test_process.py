@@ -317,6 +317,28 @@ def test_stage_pair_template_uses_narrower_bandwidth(tmp_path, monkeypatch):
     assert requested == [('164_A_034', 20)]
 
 
+@pytest.mark.parametrize('gpu', [True, False])
+def test_stage_pair_sets_the_gpu_choice(tmp_path, monkeypatch, gpu):
+    staged = []
+
+    def stop(template, *polarizations):
+        staged.append(template)
+        raise RuntimeError('stop after the gpu setting')
+
+    # Replace the downloads and RSLC readers, and stop at the first step after the setting.
+    monkeypatch.setattr(process.earthaccess, 'login', lambda: None)
+    for name in ('get_tropo', 'get_orbit', 'get_tec', 'get_rslc', 'get_epsg_code', 'mosaic_tiles', 'get_polarizations'):
+        monkeypatch.setattr(process, name, lambda *args: None)
+    monkeypatch.setattr(process, 'SLC', lambda hdf5file: None)
+    monkeypatch.setattr(process, 'get_gunw_template', lambda frame, bandwidth: _make_template())
+    monkeypatch.setattr(process, 'fit_template_to_rslcs', stop)
+    monkeypatch.setattr(process, 'ProcessPoolExecutor', ThreadPoolExecutor)
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(RuntimeError, match='stop after'):
+        process.stage_pair(REFERENCE, SECONDARY, subset=None, gpu=gpu)
+    assert staged[0]['runconfig']['groups']['worker']['gpu_enabled'] is gpu
+
+
 def _polarization_template(list_of_frequencies: dict | None, ionosphere: dict | None = None) -> dict:
     processing = {'input_subset': {'list_of_frequencies': list_of_frequencies}}
     if ionosphere:

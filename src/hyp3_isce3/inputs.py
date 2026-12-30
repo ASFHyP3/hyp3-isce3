@@ -11,7 +11,7 @@ from nisar.workflows import stage_dem
 from osgeo import gdal
 
 from hyp3_isce3.names import decode_name
-from hyp3_isce3.search import find_rslc
+from hyp3_isce3.search import find_rslc, search_cmr
 
 
 def get_rslc(granule_name: str) -> str:
@@ -53,7 +53,7 @@ def get_orbit(scene_name: str) -> str:
     start_date, end_date = scene['start_time'], scene['end_time']
     temporal = (start_date.strftime('%Y-%m-%d %H:%M:%S'), end_date.strftime('%Y-%m-%d %H:%M:%S'))
     # One search by time alone; the orbit type is picked here since a wildcard name search is slow in CMR.
-    granules = earthaccess.search_data(short_name=short_name, temporal=temporal)
+    granules = search_cmr(short_name=short_name, temporal=temporal)
     # Most to least accurate: precise, medium, near-real-time, then forecast orbit ephemeris.
     for orbit_type in ('POE', 'MOE', 'NOE', 'FOE'):
         results = [granule for granule in granules if orbit_type in granule['umm']['GranuleUR']]
@@ -79,7 +79,7 @@ def get_tec(scene_name: str) -> str:
     scene = decode_name(scene_name, 'RSLC')
     start_date, end_date = scene['start_time'], scene['end_time']
     temporal = (start_date.strftime('%Y-%m-%d %H:%M:%S'), end_date.strftime('%Y-%m-%d %H:%M:%S'))
-    results = earthaccess.search_data(short_name=short_name, temporal=temporal)
+    results = search_cmr(short_name=short_name, temporal=temporal)
     if not results:
         raise RuntimeError(f'TEC file for scene {scene_name} not found')
     files = sorted(earthaccess.download(results))
@@ -108,7 +108,7 @@ def mosaic_tiles(short_name: str, reference_path: str, subset: list[float] | Non
         bbox = poly.bounds
     buf = 1.0  # degrees padded around the AOI or frame so the mosaic covers the crop margin
     bbox = (bbox[0] - buf, bbox[1] - buf, bbox[2] + buf, bbox[3] + buf)
-    results = earthaccess.search_data(short_name=short_name, bounding_box=bbox)
+    results = search_cmr(short_name=short_name, bounding_box=bbox)
     files = sorted(earthaccess.download(results))
     folder = files[0].parent
     files = [f.resolve() for f in files if '.tif' in f.name]

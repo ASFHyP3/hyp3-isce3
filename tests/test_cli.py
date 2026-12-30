@@ -4,6 +4,7 @@ import pytest
 
 from hyp3_isce3.cli import nullable_list, parse_subset
 from hyp3_isce3.focus import process as focus_process
+from hyp3_isce3.gcov import process as gcov_process
 from hyp3_isce3.gunw import process as gunw_process
 
 
@@ -22,7 +23,11 @@ def test_parse_subset():
 
 @pytest.mark.parametrize(
     ('workflow', 'arguments'),
-    [(gunw_process, ['granule_1', 'granule_2']), (focus_process, ['granule', '--frame', '20'])],
+    [
+        (gunw_process, ['granule_1', 'granule_2']),
+        (focus_process, ['granule', '--frame', '20']),
+        (gcov_process, ['--granule', 'granule']),
+    ],
 )
 def test_bad_subset_is_a_usage_error(monkeypatch, capsys, workflow, arguments):
     monkeypatch.setattr('sys.argv', ['hyp3_isce3', *arguments, '--subset', '1 2 3'])

@@ -71,3 +71,25 @@ def test_find_newest_l0b_reissue(monkeypatch):
 
 
 SEGMENT = 'NISAR_L0_PR_RRSD_030_019_A_{}_20260907T{}_20260907T{}_P05023_F_J_{}'
+
+
+@pytest.mark.parametrize(
+    ('library', 'function', 'error', 'run'),
+    [
+        (search.earthaccess, 'search_data', RuntimeError, lambda: search.search_cmr(short_name='NISAR_DEM')),
+        (search.asf, 'granule_search', search.asf.ASFSearch4xxError, lambda: search.search_asf('NISAR_L2_PR_GUNW_a')),
+    ],
+)
+def test_searches_try_again_when_cmr_is_busy(monkeypatch, library, function, error, run):
+    waits: list[float] = []
+    monkeypatch.setattr('time.sleep', waits.append)
+    failures = [error('high request volume'), error('high request volume')]
+
+    def busy_twice(*args, **kwargs):
+        if failures:
+            raise failures.pop()
+        return ['granule']
+
+    monkeypatch.setattr(library, function, busy_twice)
+    assert run() == ['granule']
+    assert [round(wait) for wait in waits] == [10, 20]

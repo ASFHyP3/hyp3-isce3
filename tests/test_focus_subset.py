@@ -84,3 +84,40 @@ def test_output_grid_for_subset_snaps_to_the_given_gunw_looks(monkeypatch, cross
     start_sample = (out['start_range'] - grid.starting_range) / grid.range_pixel_spacing
     assert start_sample == round(start_sample) and round(start_sample) % rg_block == 0
     assert round(start_sample) > 5003 - subset.MARGIN_SAMPLES - rg_block  # the nearest block corner, not further
+
+
+def gunw_runconfig_with_ionosphere(method='main_diff_ms_band', enabled=True):
+    """The 40 MHz solid earth looks, dense offset sizes and ionosphere method."""
+    runconfig = gunw_runconfig((5, 6), (13, 16))
+    runconfig['runconfig']['groups']['processing'].update(
+        dense_offsets={'window_range': 64, 'half_search_range': 32, 'skip_range': 75},
+        ionosphere_phase_correction={'enabled': enabled, 'spectral_diversity': method},
+    )
+    return runconfig
+
+
+def test_check_gunw_width():
+    # One offset column needs 64 + 2 * 32 + 75 = 203 samples.
+    subset.check_gunw_width(203, gunw_runconfig_with_ionosphere())
+    with pytest.raises(ValueError, match='164 frequency B samples .* needs 203'):
+        subset.check_gunw_width(164, gunw_runconfig_with_ionosphere())
+    # Without a frequency B method there is nothing to match.
+    subset.check_gunw_width(164, gunw_runconfig_with_ionosphere(enabled=False))
+    subset.check_gunw_width(164, gunw_runconfig_with_ionosphere(method='main_diff_low_high_subband'))
+
+
+def test_output_grid_for_subset_checks_the_gunw_crop_width(monkeypatch):
+    # 40+5 MHz: AOI samples 5232-5477 of the full-frame grid. The 512 margins and the 520-sample blocks give a
+    # crop of samples 4680-5989, which is 1309 frequency A and 164 frequency B samples.
+    grid = isce3.product.RadarGridParameters(
+        100.0, 0.24, 1520.0, 900000.0, 3.0, 'left', 100000, 20000, isce3.core.DateTime('2025-11-04T00:00:00')
+    )
+    geometry = cast(pulses.FocusGeometry, SimpleNamespace(grid=grid, orbit=None, range_spacings={'A': 3.0, 'B': 24.0}))
+    cfg = SimpleNamespace(dynamic_ancillary_file_group=SimpleNamespace(dem_file='dem.tif'))
+    slant_ranges = [900000.0 + 5232 * 3.0, 900000.0 + 5477 * 3.0]
+    monkeypatch.setattr(subset, 'solve_aoi_corners', lambda *args: ([110.0, 111.0], slant_ranges))
+    runconfig = gunw_runconfig_with_ionosphere()
+    # The same AOI is fine for a focus that is not for a GUNW.
+    subset.output_grid_for_subset(cfg, [0, 0, 1, 1], geometry, runconfig)
+    with pytest.raises(ValueError, match='164 frequency B samples'):
+        subset.output_grid_for_subset(cfg, [0, 0, 1, 1], geometry, runconfig, for_gunw=True)
