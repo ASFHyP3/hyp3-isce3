@@ -36,16 +36,22 @@ def parse_subset(subset: list[list[str]] | None) -> list[float] | None:
     return values
 
 
-def parse_focus_arguments() -> argparse.Namespace:
-    """Parse the command line of the workflows that start from an L0B (focus_l0b and focus_gcov).
+def parse_focus_arguments(l0b_count: int = 1) -> argparse.Namespace:
+    """Parse the command line of the workflows that start from L0Bs (focus_l0b, focus_gcov and focus_gunw).
+
+    Args:
+        l0b_count: Number of L0B granules the workflow takes.
 
     Returns:
-        The arguments, with subset as [LON_MIN, LAT_MIN, LON_MAX, LAT_MAX] or None.
+        The arguments, with granules as a list of names and subset as [LON_MIN, LAT_MIN, LON_MAX, LAT_MAX] or None.
     """
     parser = argparse.ArgumentParser()
     parser.add_argument('--bucket', help='AWS S3 bucket HyP3 for upload the final product(s)')
     parser.add_argument('--bucket-prefix', default='', help='Add a bucket prefix to product(s)')
-    parser.add_argument('granule', help='NISAR L0B (RRSD) granule name')
+    # HyP3 passes a list as one space-separated string, like --subset.
+    parser.add_argument(
+        'granules', type=str.split, nargs='+', help=f'NISAR L0B (RRSD) granule names; takes {l0b_count}'
+    )
     parser.add_argument('--frame', type=int, required=True, help='NISAR frame number to focus')
     parser.add_argument(
         '--polarizations',
@@ -63,9 +69,12 @@ def parse_focus_arguments() -> argparse.Namespace:
         '--gpu',
         type=string_is_true,
         default=True,
-        help='Focus on the GPU (default true); false uses the much slower CPU path, for machines without one',
+        help='Run on the GPU (default true); false uses the much slower CPU path, for machines without one',
     )
     args = parser.parse_args()
+    args.granules = [item for sublist in args.granules for item in sublist]
+    if len(args.granules) != l0b_count:
+        parser.error(f'Takes {l0b_count} L0B granule(s), but {len(args.granules)} were given')
     try:
         args.subset = parse_subset(args.subset)
     except ValueError as error:

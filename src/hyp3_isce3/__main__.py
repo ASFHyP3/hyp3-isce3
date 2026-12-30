@@ -17,10 +17,10 @@ def main() -> None:
     parser = ArgumentParser(prefix_chars='+', add_help=False)
     parser.add_argument(
         '++process',
-        choices=['gunw', 'focus_l0b', 'gcov', 'focus_gcov'],
+        choices=['gunw', 'focus_l0b', 'gcov', 'focus_gcov', 'focus_gunw'],
         default='gunw',
         help='Select the workflow to run: GUNW from two RSLCs (default), RSLC focused from an L0B, '
-        'GCOV from an RSLC, or GCOV from an L0B',
+        'GCOV from an RSLC, GCOV from an L0B, or GUNW from two L0Bs',
     )
     args, unknowns = parser.parse_known_args()
 
