@@ -1,4 +1,4 @@
-"""Prepare the RSLC a GCOV run reads, the steps no other workflow uses."""
+"""Find and prepare the RSLC a GCOV run reads, the steps no other workflow uses."""
 
 import logging
 import zipfile
@@ -10,6 +10,34 @@ import s3fs
 
 
 log = logging.getLogger(__name__)
+
+
+def determine_granule_uri_from_bucket(bucket: str, prefix: str) -> str:
+    """Get the URI for a RSLC within a given bucket and bucket prefix.
+
+    Args:
+        bucket: AWS S3 bucket to search in.
+        prefix: AWS s3 prefix within the bucket to search in.
+
+    Returns: S3 URI of the granule
+    """
+    granule_folder = f's3://{bucket}/{prefix}'
+
+    log.info(f'Looking for granule in {granule_folder}')
+
+    s3_fs = s3fs.S3FileSystem(anon=False)
+    folder = f'{bucket}/{prefix.rstrip("/")}'
+    # A bare RSLC h5, or the zip ++process focus_l0b uploads (named as an RSLC, so a GCOV zip is not picked up).
+    matches = s3_fs.glob(f'{folder}/*.h5') or s3_fs.glob(f'{folder}/NISAR_L1_*_RSLC_*.zip')
+
+    if not matches:
+        raise FileNotFoundError(f'No RSLC h5 or zip found in s3://{bucket}/{prefix}')
+
+    uri = f's3://{matches[0]}'
+
+    log.info(f'Found granule at {uri}')
+
+    return uri
 
 
 def get_zipped_rslc(uri: str) -> str:

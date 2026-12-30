@@ -1,5 +1,6 @@
 """Tests of the GCOV workflow's own helpers."""
 
+import fnmatch
 import shutil
 import zipfile
 from pathlib import Path
@@ -124,13 +125,42 @@ def test_get_config_list_of_frequencies(monkeypatch, tmp_path, frequencies, pola
 
 
 class FakeS3:
-    """Stands in for s3fs: "downloads" a local zip."""
+    """Stands in for s3fs: lists the given keys, and "downloads" a local zip."""
 
-    def __init__(self, local_zip):
-        self.local_zip = local_zip
+    def __init__(self, keys=(), local_zip=None):
+        self.keys, self.local_zip = keys, local_zip
+
+    def glob(self, pattern):
+        return [key for key in self.keys if fnmatch.fnmatch(key, pattern)]
 
     def get(self, uri, filename):
         shutil.copy(self.local_zip, filename)
+
+
+@pytest.mark.parametrize(
+    ('keys', 'expected'),
+    [
+        # A bare RSLC h5 is taken first.
+        (
+            ['bucket/job/NISAR_L1_OD_RSLC_x.h5', 'bucket/job/NISAR_L1_OD_RSLC_x.zip'],
+            's3://bucket/job/NISAR_L1_OD_RSLC_x.h5',
+        ),
+        # Otherwise the focus product zip, and never the GCOV zip a first run uploaded beside it.
+        (
+            ['bucket/job/NISAR_L2_OD_GCOV_x.zip', 'bucket/job/NISAR_L1_OD_RSLC_x.zip'],
+            's3://bucket/job/NISAR_L1_OD_RSLC_x.zip',
+        ),
+    ],
+)
+def test_determine_granule_uri_from_bucket(monkeypatch, keys, expected):
+    monkeypatch.setattr(gcov_inputs.s3fs, 'S3FileSystem', lambda anon: FakeS3(keys))
+    assert gcov_inputs.determine_granule_uri_from_bucket('bucket', 'job') == expected
+
+
+def test_determine_granule_uri_from_bucket_finds_no_rslc(monkeypatch):
+    monkeypatch.setattr(gcov_inputs.s3fs, 'S3FileSystem', lambda anon: FakeS3(['bucket/job/NISAR_L2_OD_GCOV_x.zip']))
+    with pytest.raises(FileNotFoundError, match='No RSLC'):
+        gcov_inputs.determine_granule_uri_from_bucket('bucket', 'job')
 
 
 def test_get_zipped_rslc(monkeypatch, tmp_path):
@@ -140,7 +170,7 @@ def test_get_zipped_rslc(monkeypatch, tmp_path):
     with zipfile.ZipFile(source, 'w') as focus_zip:
         focus_zip.writestr('NISAR_L1_OD_RSLC_x.h5', 'rslc')
         focus_zip.writestr('NISAR_L1_OD_RSLC_x.rc.yaml', 'runconfig')
-    monkeypatch.setattr(gcov_inputs.s3fs, 'S3FileSystem', lambda anon: FakeS3(source))
+    monkeypatch.setattr(gcov_inputs.s3fs, 'S3FileSystem', lambda anon: FakeS3(local_zip=source))
     monkeypatch.chdir(tmp_path)
     rslc_path = gcov_inputs.get_zipped_rslc('s3://bucket/job/NISAR_L1_OD_RSLC_x.zip')
     assert rslc_path == str(tmp_path / 'rslc' / 'NISAR_L1_OD_RSLC_x.h5')
