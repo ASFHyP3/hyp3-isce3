@@ -1,7 +1,7 @@
 name: Weekly end-to-end tests
 
-# A random recent GUNW pair and a random recent L0B focus from ASF, see tests/test_end_to_end.py. The known examples
-# run on pull requests instead, in gunw-end-to-end.yml and focus-end-to-end.yml.
+# A random recent GUNW pair, L0B focus and GCOV from ASF, see tests/test_end_to_end.py. The known examples
+# run on pull requests instead, in gunw-end-to-end.yml, focus-end-to-end.yml and gcov-end-to-end.yml.
 
 on:
   schedule:
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        workflow: [gunw, focus]
+        workflow: [gunw, focus, gcov]
     permissions:
       contents: read
       issues: write

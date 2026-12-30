@@ -54,7 +54,7 @@ def test_get_orbit_takes_the_most_accurate_type_and_newest_file(monkeypatch):
 
 def test_get_orbit_not_found(monkeypatch):
     monkeypatch.setattr(inputs.earthaccess, 'search_data', lambda **query: [])
-    with pytest.raises(RuntimeError, match='Orbit for scene'):
+    with pytest.raises(FileNotFoundError, match='Orbit for scene'):
         inputs.get_orbit(SCENE)
 
 
@@ -103,3 +103,9 @@ def test_mosaic_tiles_without_geographic_tiles(tmp_path, monkeypatch):
     monkeypatch.setattr(inputs.earthaccess, 'download', lambda results: results)
     with pytest.raises(RuntimeError, match='No EPSG:4326'):
         inputs.mosaic_tiles('NISAR_DEM', 'unused.h5', [0.2, 0.2, 0.8, 0.8], 'dem.tif')
+
+
+def test_get_tec_not_found(monkeypatch):
+    monkeypatch.setattr(inputs.earthaccess, 'search_data', lambda **query: [])
+    with pytest.raises(FileNotFoundError, match='TEC file for scene'):
+        inputs.get_tec(SCENE)

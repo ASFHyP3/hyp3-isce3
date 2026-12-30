@@ -198,6 +198,19 @@ class TestAoiToRadarWindow:
         assert window['az'] == (26, 54) and window['frequencyA'] == (32, 64)
         assert window['frequencyB'] == (4, 8)
 
+    def test_no_frequency_a_windows_on_frequency_b(self, rslc_h5, monkeypatch):
+        # A mode 0005 RSLC has only frequencyB, so the window is solved on that band alone.
+        monkeypatch.setattr(
+            crop_mod, 'solve_aoi_corners', lambda *a, **k: ([30.0, 30.0, 50.0, 50.0], [36.0, 36.0, 60.0, 60.0])
+        )
+        slc = self._stub_slc(rslc_h5)
+        slc.frequencies = ['B']
+        window = crop_mod.aoi_to_radar_window(slc, [0.0, 0.0, 1.0, 1.0], '', margin=1, az_looks=1, rg_looks=1)
+        assert set(window) == {'az', 'frequencyB'}
+        # The window holds the AOI's slant range span (36 to 60 m) on frequencyB's own samples.
+        p0, p1 = window['frequencyB']
+        assert SLANT_B[p0] <= 36.0 and SLANT_B[p1 - 1] >= 60.0
+
     def test_band_windows_start_at_same_slant_range(self, rslc_h5, monkeypatch):
         # The split-band ionosphere step needs each band to start at the same slant range.
         monkeypatch.setattr(
@@ -281,6 +294,20 @@ class TestCropRslc:
         with h5py.File(rslc_h5, 'r') as src, h5py.File(dst, 'r') as out:
             expect = src[f'{_SWATHS}/frequencyA/HH'][a0:a1, p0:p1]
             np.testing.assert_array_equal(out[f'{_SWATHS}/frequencyA/HH'][()], expect)
+
+    def test_window_without_frequency_a(self, rslc_h5, tmp_path):
+        # A frequencyB-only window (mode 0005) crops that band and stamps the footprint from its range extent.
+        dst = tmp_path / 'out.h5'
+        # Such an RSLC has no frequencyA group at all.
+        with h5py.File(rslc_h5, 'a') as rslc:
+            del rslc[f'{_SWATHS}/frequencyA']
+        window = {'az': EXPECTED_WINDOW['az'], 'frequencyB': EXPECTED_WINDOW['frequencyB']}
+        crop_rslc(rslc_h5, dst, window, {'frequencyB': ['HH']})
+        (a0, a1), (p0, p1) = window['az'], window['frequencyB']
+        with h5py.File(rslc_h5, 'r') as src, h5py.File(dst, 'r') as out:
+            expect = src[f'{_SWATHS}/frequencyB/HH'][a0:a1, p0:p1]
+            np.testing.assert_array_equal(out[f'{_SWATHS}/frequencyB/HH'][()], expect)
+            assert out['science/LSAR/identification/boundingPolygon'][()].decode().startswith('POLYGON')
 
     def test_exception_mask_is_the_window(self, rslc_h5, tmp_path):
         # isce3 reads inputDataExceptionMask at the image's (line, sample), so it must be cropped with it.
@@ -558,6 +585,18 @@ def test_geocode_subset_box():
     assert ymin <= rymin and ymax >= rymax
 
 
+def test_geocode_subset_box_snaps_to_coarsest_frequency():
+    # A GCOV template posts frequency A finer than B (10 m and 80 m here, from a production 40 MHz GCOV).
+    rc = _geocode_template(epsg=32615, ax=312480.0, ay=4883040.0, posting=10)
+    rc['runconfig']['groups']['processing']['geocode']['output_posting']['B'] = {'x_posting': 80, 'y_posting': 80}
+    xmin, ymin, xmax, ymax = geocode_subset_box([-93.60, 42.00, -93.40, 42.15], 32615, rc)
+    # Every corner is on the 80 m lattice, so both frequencies share the full-frame grid.
+    assert (xmin - 312480.0) % 80 == 0
+    assert (xmax - 312480.0) % 80 == 0
+    assert (ymin - 4883040.0) % 80 == 0
+    assert (ymax - 4883040.0) % 80 == 0
+
+
 def test_geocode_subset_box_epsg_mismatch():
     rc = _geocode_template(epsg=32636)  # template projection != requested EPSG below
     aoi = [40.55, 13.46, 40.78, 13.65]
@@ -608,6 +647,10 @@ def test_crop_streamed_names_a_local_crop_by_its_file_stem(tmp_path, monkeypatch
     assert out == 'NISAR_L1_OD_RSLC_local.h5'
     # It is read from the local file, and holds only the polarizations asked for.
     assert written == {'src': str(source), 'keep': {'frequencyA': ['HH'], 'frequencyB': ['HH']}}
+
+    # Limited to one frequency, the other band keeps no images.
+    crop_mod.crop_streamed(str(source), str(source), [0, 0, 1, 1], 'dem.tif', az_looks=1, rg_looks=1, frequency='B')
+    assert written['keep'] == {'frequencyA': [], 'frequencyB': ['HH']}
 
 
 @pytest.mark.parametrize(

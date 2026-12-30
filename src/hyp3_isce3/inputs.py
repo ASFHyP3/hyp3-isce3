@@ -6,6 +6,7 @@ The focus workflow imports this module, so it can only use packages in the gpu e
 from pathlib import Path
 
 import earthaccess
+import s3fs
 from nisar.workflows import stage_dem
 from osgeo import gdal
 
@@ -25,6 +26,11 @@ def get_rslc(granule_name: str) -> str:
     # A local RSLC (e.g. one focused with ++process focus_l0b) is not in CMR.
     if Path(granule_name).is_file():
         return granule_name
+    if granule_name.startswith('s3'):
+        # Copy the RSLC from our own bucket into the working directory.
+        filename = Path(granule_name).name
+        s3fs.S3FileSystem(anon=False).get(granule_name, filename)
+        return filename
     # Same lookup as the streaming path; keep only the .h5 in case the granule ships other files.
     files = earthaccess.download([find_rslc(granule_name)])
     h5_files = [f for f in files if str(f).endswith('.h5')]
@@ -54,7 +60,7 @@ def get_orbit(scene_name: str) -> str:
         if results:
             break
     else:
-        raise RuntimeError(f'Orbit for scene {scene_name} not found')
+        raise FileNotFoundError(f'Orbit for scene {scene_name} not found')
 
     files = sorted(earthaccess.download(results))
     return str(files[-1])
@@ -74,6 +80,8 @@ def get_tec(scene_name: str) -> str:
     start_date, end_date = scene['start_time'], scene['end_time']
     temporal = (start_date.strftime('%Y-%m-%d %H:%M:%S'), end_date.strftime('%Y-%m-%d %H:%M:%S'))
     results = earthaccess.search_data(short_name=short_name, temporal=temporal)
+    if not results:
+        raise FileNotFoundError(f'TEC file for scene {scene_name} not found')
     files = sorted(earthaccess.download(results))
 
     return str(files[-1])

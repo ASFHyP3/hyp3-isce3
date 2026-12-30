@@ -6,11 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [PEP 440](https://www.python.org/dev/peps/pep-0440/)
 and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-
 ## [1.1.0]
 
 ### Added
+- `gcov` workflow to create custom GCOV products from RSLCs.
+- `gunw --polarizations HH` processes only the named polarizations; the default is still every one both RSLCs hold.
 - A GUNW pair whose RSLCs have different CRIDs (e.g. `P05023` and `P05036`) now logs a warning to check the GUNW for artifacts, such as range ramps in the ionospheric correction. The run still proceeds.
+
+### Fixed
+- `focus_l0b` reads `--polarizations` when HyP3 passes several as one string (`"HH HV"`) or none as `None`. Both failed before.
 
 ## [1.0.0]
 

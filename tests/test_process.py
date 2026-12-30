@@ -143,11 +143,11 @@ def test_get_multilook_looks():
     assert get_multilook_looks(rc) == (48, 65, 13)
 
 
-def test_get_config_without_crid(monkeypatch, tmp_path):
-    # A template without a CRID falls back to the reference RSLC's release.
+def test_get_config_keeps_the_template_crid(monkeypatch, tmp_path):
+    # The product carries the template's release (the settings it ran with), not the reference RSLC's P05023.
     monkeypatch.chdir(tmp_path)
     template = _make_template()
-    del template['runconfig']['groups']['primary_executable']['composite_release_id']
+    template['runconfig']['groups']['primary_executable']['composite_release_id'] = 'P05036'
     yaml_path = get_config(
         f'{REFERENCE}.h5',
         f'{SECONDARY}.h5',
@@ -161,8 +161,8 @@ def test_get_config_without_crid(monkeypatch, tmp_path):
         template,
     )
     executable = yaml.safe_load(yaml_path.read_text())['runconfig']['groups']['primary_executable']
-    assert executable['composite_release_id'] == 'P05023'
-    assert executable['partial_granule_id'].endswith('_P05023_N_F_A_001')
+    assert executable['composite_release_id'] == 'P05036'
+    assert executable['partial_granule_id'].endswith('_P05036_N_F_A_001')
 
 
 def test_get_config_5mhz_mode(monkeypatch, tmp_path):
@@ -420,9 +420,7 @@ def test_main_makes_local_rslc_paths_absolute(tmp_path, monkeypatch):
     (tmp_path / 'refocused.h5').touch()
     monkeypatch.chdir(tmp_path)
     called: dict = {}
-    monkeypatch.setattr(
-        process, 'process_isce3', lambda g1, g2, subset, runconfig_overrides: called.update(granules=[g1, g2])
-    )
+    monkeypatch.setattr(process, 'process_isce3', lambda g1, g2, **options: called.update(granules=[g1, g2]))
     monkeypatch.setattr('sys.argv', ['gunw', 'refocused.h5', 'NISAR_L1_PR_RSLC_a_granule_name'])
     process.main()
     assert called['granules'] == [str((tmp_path / 'refocused.h5').resolve()), 'NISAR_L1_PR_RSLC_a_granule_name']

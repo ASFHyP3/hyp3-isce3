@@ -25,6 +25,7 @@ classifiers=[
 # so a pip install of this package alone cannot run it.
 dependencies = [
     "boto3",
+    "s3fs",
 ]
 dynamic = ["version"]
 
@@ -42,6 +43,7 @@ develop = [
 [project.entry-points.hyp3]
 gunw = "hyp3_isce3.gunw.process:main"
 focus_l0b = "hyp3_isce3.focus.process:main"
+gcov = "hyp3_isce3.gcov.process:main"
 
 [project.urls]
 Homepage = "https://github.com/ASFHyP3/hyp3-isce3"
@@ -55,7 +57,7 @@ addopts = "-m 'not asf and not stored and not weekly'"
 markers = [
     "asf: end-to-end run downloading from ASF (needs an Earthdata login)",
     "stored: end-to-end run on inputs stored in S3 (needs AWS credentials)",
-    "weekly: end-to-end run of a random recent RSLC pair from ASF",
+    "weekly: end-to-end run of a random recent scene from ASF",
 ]
 
 [tool.setuptools]
@@ -138,6 +140,8 @@ geopandas="*"
 h5netcdf = "*"
 herbie-data="<2025.2.1"
 hyp3lib = ">=4,<5"
+# pygrib and eccodes need libjasper.so.7; jasper 4.3 ships .so.8, which their conda-forge metadata wrongly allows.
+jasper = "<4.3"
 libgdal-netcdf = "*"
 libgdal-jp2openjpeg = "*"
 matplotlib-base = "*"
@@ -150,8 +154,10 @@ pydap="<3.5.11"
 pygrib="*"
 pyproj = ">=3.3"
 python-dateutil = "*"
+pytest = "*"
 rasterio="*"
 requests = ">=2.0"
+s3fs = "*"
 scipy = ">=1.0"
 utm = "*"
 xarray = "*"
@@ -200,13 +206,17 @@ platforms = ["linux-64-cuda-12"]
 [tool.pixi.feature.gpu.dependencies]
 isce3 = { version = "0.25.23.*", build = "*cuda*" }
 python = "3.12.*"
+pytest = "*"
 asf_search = "*"
 earthaccess = "*"
 gdal = ">=3"
 geopandas = "*"
 h5py = "*"
 hyp3lib = ">=4,<5"
+# As in the default dependencies above.
+jasper = "<4.3"
 pyyaml = "*"
+s3fs = "*"
 shapely = "*"
 
 [tool.pixi.feature.gpu.pypi-dependencies]

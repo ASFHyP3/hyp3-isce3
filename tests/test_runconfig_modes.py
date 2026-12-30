@@ -1,5 +1,6 @@
 """Tests for the runconfig template a pair gets, per radar mode (issue 46)."""
 
+import itertools
 from pathlib import Path
 
 import pytest
@@ -119,7 +120,7 @@ def test_template_5mhz(monkeypatch):
 def test_template_ionosphere_off_when_one_rslc_lacks_frequency_b(monkeypatch, modes):
     monkeypatch.setattr(runconfig, 'search_nisar', _no_gunw)
     template = runconfig.get_gunw_template('034_A_038', 40)
-    runconfig.fit_template_to_rslcs(template, *(_held_polarizations(mode) for mode in modes))
+    runconfig.fit_template_to_rslcs(template, _held_polarizations(modes[0]), _held_polarizations(modes[1]))
     assert template['runconfig']['groups']['processing']['ionosphere_phase_correction']['enabled'] is False
 
 
@@ -165,8 +166,8 @@ def test_production_runconfig_looks_match_bandwidth(monkeypatch, tmp_path, gunw_
         def __init__(self, mode: str) -> None:
             self.name = f'NISAR_L2_PR_GUNW_023_002_A_163_029_{mode}_{TIMES}_P05023_N_F_J_001'
 
-        def data_links(self) -> list[str]:
-            return [f'https://example.com/{self.name}/{self.name}.h5']
+        def __getitem__(self, key: str) -> dict[str, str]:
+            return {'GranuleUR': self.name}
 
         def find_urls(self, pattern: str) -> list[str]:
             return [f'https://example.com/{self.name}/{self.name}.rc.yaml']
@@ -248,8 +249,8 @@ def test_fallback_target_from_another_bandwidth(monkeypatch, tmp_path, parameter
     class Gunw:
         """A stand-in CMR result and asf_search result for the frame's production GUNW."""
 
-        def data_links(self) -> list[str]:
-            return [f'https://example.com/{name}/{name}.h5']
+        def __getitem__(self, key: str) -> dict[str, str]:
+            return {'GranuleUR': name}
 
         def find_urls(self, pattern: str) -> list[str]:
             return [f'https://example.com/{name}/{name}.rc.yaml']
@@ -294,3 +295,22 @@ def test_fallback_runconfig_passes_the_isce3_schema(tmp_path, monkeypatch, fallb
     )
     schema = yamale.make_schema(f'{helpers.WORKFLOW_SCRIPTS_DIR}/schemas/insar.yaml', parser='ruamel')
     yamale.validate(schema, yamale.make_data(str(yaml_path), parser='ruamel'))
+
+
+@pytest.mark.parametrize('count', [1, 2, 3, 4])
+def test_fit_template_limits_to_the_requested_polarizations(monkeypatch, count):
+    # Every combination of the polarizations a quad-pol pair holds is processed as asked, and passes the checks.
+    held = {'frequencyA': ['HH', 'HV', 'VH', 'VV'], 'frequencyB': ['HH', 'HV', 'VH', 'VV']}
+    for requested in itertools.combinations(held['frequencyA'], count):
+        template = _fitted_template(monkeypatch, '2005_QPDH')
+        runconfig.fit_template_to_rslcs(template, held, held, list(requested))
+        listed, kept = get_processed_polarizations(template)
+        assert listed == {'A': list(requested)}
+        assert kept is not None and set(requested) <= set(kept)
+        runconfig.check_polarizations(held, held, listed)
+
+
+def test_fit_template_rejects_a_polarization_not_in_both_rslcs(monkeypatch):
+    dual, single = {'frequencyA': ['HH', 'HV']}, {'frequencyA': ['HH']}
+    with pytest.raises(ValueError, match="asks for \\['HV'\\]"):
+        runconfig.fit_template_to_rslcs(_fitted_template(monkeypatch, '2005_QPDH'), dual, single, ['HH', 'HV'])

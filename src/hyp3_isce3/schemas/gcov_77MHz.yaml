@@ -1,0 +1,136 @@
+# Fallback GCOV runconfig for an RSLC with a 77 MHz frequency A (mode 7700).
+#
+# Used when:
+#   no production GCOV of this bandwidth exists on the requested frame
+#
+# Source:
+#   production runconfig of NISAR_L2_PR_GCOV_037_026_D_053_7700_SHNA_A_20261201T000842_20261201T000919_P05036_N_P_J_001
+#   which production built from s3://nisar-static-repo/LSAR_PARAMETER_SET/05036/GCOV/NISAR_ParameterSet_GCOV_20000101_diag_80_v0.1.yaml
+#
+# Changed from the source:
+#   geocode and radar_grid_cubes output_epsg and corners blanked (they are frame-specific)
+#s3://nisar-static-repo/LSAR_PARAMETER_SET/05036/GCOV/NISAR_ParameterSet_GCOV_20000101_diag_80_v0.1.yaml was used to generate this runconfig.
+runconfig:
+    name: NISAR_GCOV_RUNCONFIG
+    groups:
+        pge_name_group:
+            pge_name: GCOV_L_PGE
+        input_file_group:
+            input_file_path:
+                /data/work/jobs/2026/12/06/18/41/SCIFLO_GCOV__release-r05.03.5-gcov_gslc_037_026_053_full_individual_L_80_SH_00_NA_0_expired-state-config-20261206T184157.588700Z/NISAR_L1_PR_RSLC_037_026_D_053_7700_SHNA_A_20261201T000842_20261201T000919_P05036_N_P_J_001.h5
+            qa_input_file: output/gcov.h5
+        dynamic_ancillary_file_group:
+            dem_file:
+                /data/work/jobs/2026/12/06/18/41/SCIFLO_GCOV__release-r05.03.5-gcov_gslc_037_026_053_full_individual_L_80_SH_00_NA_0_expired-state-config-20261206T184157.588700Z/dem.vrt
+            dem_file_description: Modified Copernicus Digital Elevation Model
+                for the NASA-ISRO NISAR mission, version 1.3, based on the
+                Copernicus DEM 30-m (2023_1), referenced to the WGS 84 ellipsoid
+                and projected in the NSIDC Sea Ice Polar Stereographic North
+                coordinate reference system (EPSG:3413). This digital elevation
+                model (DEM) was prepared at the Jet Propulsion Laboratory,
+                California Institute of Technology, under contract with the
+                National Aeronautics and Space Administration, using the
+                Copernicus DEM 30-m COP-DEM_GLO-30-DGED/2023_1 model provided by
+                the European Space Agency (ESA). The Copernicus DEM 30-m was
+                produced using Copernicus WorldDEM-30  DLR e.V. 2010-2014 and
+                Airbus Defence and Space GmbH 2014-2018 provided under
+                COPERNICUS by the European Union and ESA; all rights reserved.
+                The organizations in charge of the NISAR mission or the
+                Copernicus programme by law or by delegation do not incur any
+                liability for any use of the Copernicus WorldDEM-30. Users,
+                including those who redistribute, adapt, modify, or combine the
+                data contained in this DEM, must comply with the terms of the
+                Copernicus DEM 30-m License Agreement. For additional
+                information, please refer to https://doi.org/10.5067/NIDEM-1 and
+                https://doi.org/10.5270/ESA-c5d3d65.
+            orbit_file:
+                /data/work/jobs/2026/12/06/18/41/SCIFLO_GCOV__release-r05.03.5-gcov_gslc_037_026_053_full_individual_L_80_SH_00_NA_0_expired-state-config-20261206T184157.588700Z/NISAR_ANC_J_PR_MOE_20261202T132433_20261130T205942_20261202T025942.xml
+            tec_file:
+                /data/work/jobs/2026/12/06/18/41/SCIFLO_GCOV__release-r05.03.5-gcov_gslc_037_026_053_full_individual_L_80_SH_00_NA_0_expired-state-config-20261206T184157.588700Z/NISAR_ANC_TEC_20261202T211316_20261130T230002_20261201T235952_s015.json
+        primary_executable:
+            product_type: GCOV
+            product_version: 1.0.20
+            product_doi: 10.5067/NIL2GCOV-V1
+            composite_release_id: P05036
+            processing_type: PR
+            product_accuracy: N
+            urgent_request_id:
+            processing_center: J
+            data_source: A
+            static_layers_data_access:
+                https://nisar-services.earthdata.nasa.gov/redirect/NISAR_L2_STATIC/{granule_id}.h5
+            partial_granule_id:
+                NISAR_L2_PR_GCOV_037_026_D_053_{MODE}_{POLE}_A_{StartDateTime}_{EndDateTime}_P05036_N_P_J_001
+        product_path_group:
+            product_path: output
+            scratch_path: scratch
+            sas_output_file: output/gcov.h5
+            product_counter: 1
+            qa_output_dir: output
+        debug_level_group:
+            debug_switch: false
+        processing:
+      #s3://nisar-static-repo/LSAR_PARAMETER_SET/05036/GCOV/NISAR_ParameterSet_GCOV_20000101_diag_80_v0.1.yaml was used to generate this runconfig.
+      #s3://nisar-static-repo/PRODUCT_VERSION/NISAR_ProductVersion_20261116_v1.0.31.yaml is the location of the product version file.
+            input_subset:
+                list_of_frequencies:
+                symmetrize_cross_pol_channels: false
+            dem_download:
+                source:
+                top_left:
+                    x:
+                    y:
+                bottom_right:
+                    x:
+                    y:
+            geocode:
+                output_posting:
+                    A:
+                        x_posting: 20
+                        y_posting: 20
+                    B:
+                        x_posting: 80
+                        y_posting: 80
+                output_epsg:
+                top_left:
+                    y_abs:
+                    x_abs:
+                bottom_right:
+                    y_abs:
+                    x_abs:
+            radar_grid_cubes:
+                output_epsg:
+                output_posting:
+                    x_posting:
+                    y_posting:
+                top_left:
+                    y_abs:
+                    x_abs:
+                bottom_right:
+                    y_abs:
+                    x_abs:
+            rtc:
+                rtc_min_value_db: -30
+            tec_correction:
+                ignore_invalid_topside_tec: true
+                polyfit_tec_profile: true
+                num_sigma: 1.5
+        worker:
+            internet_access: false
+            gpu_enabled: false
+        logging:
+            path: scratch/gcov.log
+            write_mode: w
+        output:
+            output_gcov_terms:
+                mantissa_nbits: 16
+                compression_level: 1
+            output_secondary_layers:
+                compression_level: 1
+        qa:
+            qa_reports:
+                backscatter_img:
+                    output_individual_pngs: true
+                browse_latlon:
+                    output_browse_latlon: true
+

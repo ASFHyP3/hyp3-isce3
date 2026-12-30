@@ -1,6 +1,5 @@
 """Focus a NISAR L0B into an RSLC on a GPU with the isce3 focus workflow."""
 
-import argparse
 import contextlib
 import logging
 import zipfile
@@ -14,7 +13,7 @@ from hyp3lib.aws import upload_file_to_s3
 from hyp3lib.util import string_is_true
 from nisar.workflows import focus as nisar_focus
 
-from hyp3_isce3.cli import nullable_list, parse_subset
+from hyp3_isce3.cli import parse_arguments, shared_parser
 from hyp3_isce3.focus.fallback import fallback_inputs
 from hyp3_isce3.focus.isce3_patches import only_polarizations, read_filled_pulses
 from hyp3_isce3.focus.production import production_inputs
@@ -262,35 +261,16 @@ def process_focus(
 
 def main() -> None:
     """Entrypoint for the L0B focus workflow (++process focus_l0b)."""
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--bucket', help='AWS S3 bucket HyP3 for upload the final product(s)')
-    parser.add_argument('--bucket-prefix', default='', help='Add a bucket prefix to product(s)')
+    parser = shared_parser()
     parser.add_argument('granule', help='NISAR L0B (RRSD) granule name')
     parser.add_argument('--frame', type=int, required=True, help='NISAR frame number to focus')
-    parser.add_argument(
-        '--polarizations',
-        nargs='+',
-        help='Only focus these polarizations, in every frequency (e.g. HH for a GUNW-only run); default all',
-    )
-    parser.add_argument(
-        '--subset',
-        type=nullable_list,
-        nargs='*',
-        help='Optional WGS84 bounding box to focus only (LON_MIN LAT_MIN LON_MAX LAT_MAX). '
-        'On quad-pol L0Bs, also pass --polarizations with a single transmit (e.g. HH HV)',
-    )
     parser.add_argument(
         '--gpu',
         type=string_is_true,
         default=True,
         help='Focus on the GPU (default true); false uses the much slower CPU path, for machines without one',
     )
-    args = parser.parse_args()
-    try:
-        args.subset = parse_subset(args.subset)
-    except ValueError as error:
-        parser.error(str(error))
-
+    args = parse_arguments(parser)
     product_file = process_focus(args.granule, args.frame, args.polarizations, args.subset, args.gpu)
 
     if args.bucket:

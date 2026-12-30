@@ -1,0 +1,40 @@
+name: GCOV end-to-end test
+
+# Makes a GCOV of Iowa cropland from ASF on pull requests that change the GCOV code, see tests/test_end_to_end.py.
+
+on:
+  pull_request:
+    paths:
+      - src/hyp3_isce3/gcov/**
+      # Code the GCOV workflow shares with the others.
+      - src/hyp3_isce3/crop_rslc.py
+      - src/hyp3_isce3/schemas/gcov_*MHz.yaml
+      - tests/test_end_to_end.py
+      - .github/workflows/gcov-end-to-end.yml
+
+jobs:
+  gcov:
+    # Pull requests from forks and Dependabot get no secrets, so they have no Earthdata login.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: prefix-dev/setup-pixi@v0.11.4
+        with:
+          environments: py312
+
+      - name: Write the Earthdata login for the downloads
+        env:
+          EARTHDATA_USERNAME: ${{ secrets.EARTHDATA_LOGIN_USER }}
+          EARTHDATA_PASSWORD: ${{ secrets.EARTHDATA_LOGIN_PASSWORD }}
+        run: |
+          echo "machine urs.earthdata.nasa.gov login $EARTHDATA_USERNAME password $EARTHDATA_PASSWORD" > ~/.netrc
+          chmod 600 ~/.netrc
+
+      # time -v prints the wall time and peak memory at the end of the log.
+      - run: /usr/bin/time -v pixi run -e py312 tests -s -m asf -k test_gcov_story_county_from_asf
