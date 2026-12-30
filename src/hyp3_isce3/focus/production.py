@@ -12,7 +12,7 @@ import earthaccess
 import yaml
 
 from hyp3_isce3.names import decode_name, without_counter
-from hyp3_isce3.search import find_l0b, find_newest_l0b_reissue, search_nisar
+from hyp3_isce3.search import find_l0b, find_newest_l0b_reissue, search_cmr, search_nisar
 
 
 log = logging.getLogger(__name__)
@@ -73,7 +73,7 @@ def find_production_runconfig(l0b_name: str, frame: int) -> dict | None:
 
 def get_ancillary_by_name(short_name: str, filename: str) -> str:
     """Download one ancillary file by its file name (the granule is named by the file's stem)."""
-    results = earthaccess.search_data(short_name=short_name, granule_ur=Path(filename).stem)
+    results = search_cmr(short_name=short_name, granule_ur=Path(filename).stem)
     files = [f for f in earthaccess.download(results) if Path(f).name == Path(filename).name]
     if not files:
         raise RuntimeError(f'{filename} not found in {short_name}')

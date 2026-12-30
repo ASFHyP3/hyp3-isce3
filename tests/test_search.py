@@ -71,3 +71,20 @@ def test_find_newest_l0b_reissue(monkeypatch):
 
 
 SEGMENT = 'NISAR_L0_PR_RRSD_030_019_A_{}_20260907T{}_20260907T{}_P05023_F_J_{}'
+
+
+def test_search_cmr_tries_again_when_cmr_is_busy(monkeypatch):
+    waits: list[float] = []
+    granules: list = ['granule']
+    monkeypatch.setattr('time.sleep', waits.append)
+    replies = iter([RuntimeError('high request volume'), RuntimeError('high request volume'), granules])
+
+    def search_data(**query):
+        reply = next(replies)
+        if isinstance(reply, RuntimeError):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(search.earthaccess, 'search_data', search_data)
+    assert search.search_cmr(short_name='NISAR_DEM') == granules
+    assert [round(wait) for wait in waits] == [10, 20]
