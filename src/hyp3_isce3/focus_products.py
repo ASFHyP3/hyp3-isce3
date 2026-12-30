@@ -64,12 +64,14 @@ def process_focus_gunw(
     if (first['track'], first['direction']) != (second['track'], second['direction']):
         raise ValueError(f'The L0Bs {l0b_names[0]} and {l0b_names[1]} are not on the same track and direction')
 
+    # The earlier scene is the reference, whose size sets the GUNW's grids. Focus it first, so a subset too
+    # small for a GUNW stops the run before either focus.
+    reference, secondary = sorted(l0b_names, key=lambda l0b_name: decode_name(l0b_name, 'L0B')['start_time'])
     # The RSLC h5 file sits beside the zip process_focus returns.
-    rslc_paths = [
-        process_focus(l0b_name, frame, polarizations, subset, gpu).with_suffix('.h5') for l0b_name in l0b_names
-    ]
-    log.info(f'Making a GUNW from {rslc_paths[0].name} and {rslc_paths[1].name}')
-    return process_isce3(str(rslc_paths[0]), str(rslc_paths[1]), subset=subset, gpu=gpu)
+    reference_rslc = process_focus(reference, frame, polarizations, subset, gpu, for_gunw=True).with_suffix('.h5')
+    secondary_rslc = process_focus(secondary, frame, polarizations, subset, gpu).with_suffix('.h5')
+    log.info(f'Making a GUNW from {reference_rslc.name} and {secondary_rslc.name}')
+    return process_isce3(str(reference_rslc), str(secondary_rslc), subset=subset, gpu=gpu)
 
 
 def main_gcov() -> None:

@@ -20,8 +20,8 @@ def calls(monkeypatch) -> list:
     """Replace the three workflows with stand-ins that record their arguments."""
     recorded: list = []
 
-    def process_focus(l0b_name, *args):
-        recorded.append(('focus', l0b_name, *args))
+    def process_focus(l0b_name, *args, for_gunw=False):
+        recorded.append(('focus', l0b_name, *args, for_gunw))
         return Path(f'/runs/{l0b_name}.zip')
 
     def process_gcov(scene, subset):
@@ -41,15 +41,15 @@ def calls(monkeypatch) -> list:
 def test_process_focus_gcov(calls):
     # The GCOV gets the h5 beside the focus's zip, and the same box.
     assert focus_products.process_focus_gcov(L0B, 72, ['HH'], SUBSET, False) == Path('/runs/GCOV.zip')
-    assert calls == [('focus', L0B, 72, ['HH'], SUBSET, False), ('gcov', f'/runs/{L0B}.h5', SUBSET)]
+    assert calls == [('focus', L0B, 72, ['HH'], SUBSET, False, False), ('gcov', f'/runs/{L0B}.h5', SUBSET)]
 
 
 def test_process_focus_gunw(calls):
-    # Both L0Bs are focused alike, and the GUNW gets their h5 files, the same box and the same GPU choice.
-    assert focus_products.process_focus_gunw([L0B, SECOND_L0B], 72, ['HH'], SUBSET, False) == Path('/runs/GUNW.zip')
+    # The earlier L0B is focused first and checks the subset, and the GUNW gets both h5 files, the box and GPU choice.
+    assert focus_products.process_focus_gunw([SECOND_L0B, L0B], 72, ['HH'], SUBSET, False) == Path('/runs/GUNW.zip')
     assert calls == [
-        ('focus', L0B, 72, ['HH'], SUBSET, False),
-        ('focus', SECOND_L0B, 72, ['HH'], SUBSET, False),
+        ('focus', L0B, 72, ['HH'], SUBSET, False, True),
+        ('focus', SECOND_L0B, 72, ['HH'], SUBSET, False, False),
         ('gunw', f'/runs/{L0B}.h5', f'/runs/{SECOND_L0B}.h5', SUBSET, False),
     ]
 
@@ -76,7 +76,9 @@ def test_main_runs_and_uploads(monkeypatch, calls, main, granules, product):
     monkeypatch.setattr(sys, 'argv', ['main', *granules, *options, '--bucket', 'bucket', '--bucket-prefix', 'prefix'])
     main()
     focused = [call for call in calls if call[0] == 'focus']
-    assert focused == [('focus', l0b, 72, None, SUBSET, False) for l0b in ' '.join(granules).split()]
+    assert [call[:6] for call in focused] == [
+        ('focus', l0b, 72, None, SUBSET, False) for l0b in ' '.join(granules).split()
+    ]
     assert uploads == [(Path('/runs') / product, 'bucket', 'prefix')]
 
 

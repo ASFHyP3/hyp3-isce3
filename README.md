@@ -63,7 +63,8 @@ python -m hyp3_isce3 ++process focus_gcov \
 ```
 
 The RSLCs stay in the working directory, each in a folder named for its L0B and frame. Only the GCOV or GUNW is
-uploaded to `--bucket`.
+uploaded to `--bucket`. `focus_gunw` stops before focusing if the `--subset` is too narrow for the GUNW's
+ionosphere correction.
 
 ### Earthdata Login Credentials
 
