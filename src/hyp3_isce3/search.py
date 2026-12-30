@@ -42,7 +42,7 @@ def search_nisar(level: str, product: str, **query: str) -> list[earthaccess.Dat
         The granules found, sorted by :func:`granule_priority`, so the first match is the one to use.
     """
     short_names = nisar_short_names(level, product)
-    results = []  # type: ignore[var-annotated]
+    results = []
     for short_name in short_names:
         # count=-1 (all results) is earthaccess's default, given here so the query keywords can't bind to it.
         results += earthaccess.search_data(count=-1, short_name=short_name, **query)
