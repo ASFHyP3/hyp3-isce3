@@ -11,6 +11,8 @@ and uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 - A GUNW pair whose RSLCs have different CRIDs (e.g. `P05023` and `P05036`) now logs a warning to check the GUNW for artifacts, such as range ramps in the ionospheric correction. The run still proceeds.
+- QA with JPL's nisarqa (v17.2.0, the version production runs): `nisarqa gunw_qa` runs after each GUNW and `nisarqa rslc_qa` after each focused RSLC, on the product's own runconfig. The QA stats, summary, report and browse files go in the output zip, named `{granule}_QA_<file>`. nisarqa is not in `pixi.lock`: the Docker images install it with the new `install-nisarqa` task (`pip install --no-deps`), and a local environment needs `pixi run install-nisarqa`.
+- Before staging, the JPL QA summary of each input RSLC (and of each L0B, once one is published) is read. Failed checks are logged; only a failed no-data check (% NaN, Inf, fill and near-zero pixels) stops the run. QA itself never stops a run: a summary that cannot be read, or a nisarqa failure on our product, is logged as a warning and the product is delivered without QA files.
 
 ## [1.0.0]
 

@@ -1,16 +1,20 @@
 """Tests for the focus runconfig and polarization choice (hyp3_isce3.focus)."""
 
 import contextlib
+import subprocess
+import sys
 from pathlib import Path
 from typing import ClassVar
 
+import h5py
 import pytest
 import yaml
 from nisar.mixed_mode import PolChannelSet
 
 import hyp3_isce3
+from hyp3_isce3.focus import process
 from hyp3_isce3.focus.isce3_patches import only_polarizations
-from hyp3_isce3.focus.process import write_runconfig
+from hyp3_isce3.focus.process import run_focus, write_runconfig
 
 
 L0B = 'NISAR_L0_PR_RRSD_032_128_D_161S_20261009T021028_20261009T021116_P05023_F_J_001'
@@ -114,3 +118,25 @@ def test_fallback_runconfig_fits_the_isce3_schema(tmp_path):
         'runconfig.groups.primary_executable.processing_type',
         'runconfig.groups.product_path_group.sas_config_file',
     ]
+
+
+def test_run_focus_releases_the_rslc_for_other_processes(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    # Like isce3's focus, write the RSLC and never close it, here kept alive by a reference.
+    left_open = []
+
+    def fake_focus(cfg, yaml_path):
+        Path('output').mkdir()
+        rslc = h5py.File('output/rslc.h5', 'w')
+        rslc['science/LSAR/identification/granuleId'] = b'GRANULE'
+        left_open.append(rslc)
+
+    monkeypatch.setattr(process.nisar_focus, 'load_config', lambda path: None)
+    monkeypatch.setattr(process.nisar_focus, 'focus', fake_focus)
+    output = run_focus(Path('focus.yaml'), None, contextlib.nullcontext())
+
+    # Another process (as nisarqa is) must be able to open it and read what was written.
+    read = 'import h5py, sys; print(h5py.File(sys.argv[1])["science/LSAR/identification/granuleId"][()].decode())'
+    result = subprocess.run([sys.executable, '-c', read, str(output)], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == 'GRANULE'

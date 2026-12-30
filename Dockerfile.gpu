@@ -48,6 +48,9 @@ COPY --chown=1000:1000 . .
 # Check the lock file against pyproject.toml and install hyp3_isce3.
 RUN pixi install --locked -e gpu
 
+# nisarqa is installed after the last pixi install, which could otherwise remove a package not in the lock.
+RUN pixi run --frozen --no-install -e gpu install-nisarqa
+
 
 WORKDIR /home/ubuntu/
 
