@@ -1,1 +1,1 @@
-"""Create COV product from a RSLC product."""
+"""Make a GCOV from a NISAR RSLC."""
